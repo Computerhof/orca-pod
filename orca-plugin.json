@@ -1,0 +1,99 @@
+{
+  "manifestVersion": 2,
+  "id": "funroller",
+  "name": "Funroller",
+  "version": "0.1.0",
+  "description": "The Pod: every running agent is an orca in an aquarium. Watch them hunt, doze, breach and nudge the glass when they need you.",
+  "engines": {
+    "orca": ">=1.4.248"
+  },
+  "execution": "trusted-worker",
+  "pluginApi": 1,
+  "main": "src/worker.ts",
+  "capabilities": [
+    { "kind": "agent:read" },
+    { "kind": "workspace:read" },
+    { "kind": "storage:own" },
+    { "kind": "settings:own" },
+    { "kind": "notifications:show" }
+  ],
+  "contributes": {
+    "panels": [
+      {
+        "id": "pod",
+        "title": "Pod",
+        "icon": "activity",
+        "entry": "src/panel.ts"
+      }
+    ],
+    "customEditors": [
+      {
+        "id": "pod",
+        "title": "Pod",
+        "extensions": [".pod"],
+        "entry": "src/tab.ts"
+      }
+    ],
+    "newFiles": [
+      {
+        "id": "pod",
+        "title": "Pod",
+        "extension": ".pod"
+      }
+    ],
+    "commands": [
+      {
+        "id": "funroller.sidebar.toggle",
+        "title": "Funroller: Toggle the sidebar with the Pod",
+        "action": "sidebar.right.toggle"
+      }
+    ],
+    "events": [
+      { "on": "agent.status.changed" },
+      { "on": "workspace.changed" },
+      { "on": "workspace.created" },
+      { "on": "workspace.removed" }
+    ],
+    "statusBarItems": [
+      {
+        "id": "pod",
+        "text": "Pod",
+        "icon": "activity",
+        "tooltip": "Funroller Pod",
+        "command": "funroller.sidebar.toggle"
+      }
+    ],
+    "settings": [
+      {
+        "key": "showNames",
+        "title": "Show name tags",
+        "description": "Show each orca's name next to it.",
+        "type": "boolean",
+        "default": true
+      },
+      {
+        "key": "motion",
+        "title": "Motion",
+        "description": "How much the Pod moves.",
+        "type": "string",
+        "default": "full",
+        "enum": ["full", "calm", "off"],
+        "enumLabels": ["Full", "Calm", "Off"]
+      },
+      {
+        "key": "demo",
+        "title": "Demo pod",
+        "description": "Show made-up orcas instead of your real agents.",
+        "type": "boolean",
+        "default": false
+      },
+      {
+        "key": "notify",
+        "title": "Notify me",
+        "description": "Show a desktop notification when an agent needs you.",
+        "type": "boolean",
+        "default": false
+      }
+    ]
+  }
+}

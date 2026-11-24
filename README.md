@@ -1,0 +1,64 @@
+# Funroller
+
+An [Orca](https://github.com/stablyai/orca) plugin that makes watching agents work less dull.
+
+**The Pod:** every running agent is an orca in an aquarium. They hunt while the agent works,
+snap a fish whenever the agent shows a sign of life, dart to the glass, knock and stand up to
+look for you when it needs you, breach when it finishes and sink to the floor when it fails.
+They think out loud now and then, watch each other jump, and get the odd visitor: a boat, a
+seal on an ice floe, a jellyfish. Orcas that finished long ago drift small in the distance. The saddle patch shows who made the agent.
+
+> Status: early development (`0.1.0`, unreleased). The tank, the status bar and the data
+> pipeline work; polish and publishing are open.
+
+## Where the Pod shows up
+
+| Place | What you get |
+|---|---|
+| Status bar | Always there: "1 waiting for you · 4 hunting", amber when an agent needs you |
+| Editor tab | The tank in landscape. Create one with **+ → Pod** (a `.pod` file is the tab's handle) |
+| Right sidebar | The same tank in portrait, next to your terminal |
+
+## Access it asks for
+
+| Capability | Why |
+|---|---|
+| `agent:read` | List agents and hear status changes |
+| `workspace:read` | List all workspaces and hear them open and close |
+| `storage:own` | Remember the status bar language |
+| `settings:own` | Its own settings |
+| `notifications:show` | Only for the optional "Notify me" setting, which is off by default |
+
+It runs a worker (`trusted-worker`) because the status bar and the all-workspaces view need
+one. It makes no network requests and reads no terminal text.
+
+## Settings
+
+| Setting | Default | Effect |
+|---|---|---|
+| Show name tags | on | Show each orca's name |
+| Motion | Full | Full, Calm or Off |
+| Demo pod | off | Show made-up orcas instead of your real agents |
+| Notify me | off | Desktop notification when an agent needs you |
+
+## Develop
+
+```sh
+orca plugin types .        # write typings into .orca/types
+orca plugin validate .     # check the manifest
+orca plugin test .         # run the tests
+orca plugin check .        # validate and statically check the views
+npx -p typescript tsc -p . # type-check
+orca plugin dev watch . --json   # load into Orca and reload on save (asks for approval once)
+```
+
+The core (`src/core/`, `src/i18n.ts`) is pure logic without the Orca API or the DOM. The worker
+(`src/worker.ts`) is the only code that asks Orca about agents; the views (`src/app.ts`,
+`src/render/`) only draw what it reports.
+
+It is a toy, so it is built to cost next to nothing: the worker holds no timers and only
+reacts to Orca's events, everything in the tank is painted once into a bitmap and then only
+copied, the frame rate follows what is happening (30 for a breach, 12 for ambient swimming,
+none when nothing moves), and a hidden view does nothing at all.
+
+Versioning follows SemVer; changes are listed in [CHANGELOG.md](CHANGELOG.md).

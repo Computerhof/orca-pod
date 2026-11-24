@@ -1,0 +1,57 @@
+# Changelog
+
+All notable changes to this project are listed here. The format follows
+[Keep a Changelog](https://keepachangelog.com/en/1.1.0/), versions follow
+[SemVer](https://semver.org/).
+
+## [Unreleased]
+
+### Added
+
+- Plugin skeleton: manifest with a sidebar panel, an editor tab for `.pod` files, a status bar
+  item and settings (`showNames`, `motion`, `demo`).
+- Worker that lists the agents of every workspace, follows status changes and keeps the status
+  bar current ("1 waiting for you · 4 hunting", amber when an agent needs you).
+- Core logic with tests: pod reducer and summary, identity (a stable look per agent), behavior
+  (state to zone, pose and entrance), vendor (agent kind to maker and colour), demo pod.
+- The tank: a canvas view shared by the panel and the tab, in German and English. Orcas hunt a
+  school of fish while working, nudge the glass with a "?" when blocked, doze at the surface
+  while waiting, breach on success, sink to the floor on failure and shake off a cancellation.
+  Each has its own dorsal fin, saddle patch and eye patch; the saddle patch carries the
+  vendor's colour. Dark and light palettes; a still tank with motion off or reduced motion.
+- An agent that needs you cannot be missed: the orca darts to the glass, jumps, knocks (rings
+  spread from the glass) and keeps jumping until you come. Optional desktop notification
+  (setting `notify`, off by default; capability `notifications:show`).
+- Living bodies: a tail beat runs through the rear half of every orca and grows with its
+  speed, turns are swum instead of flipped, the nose follows the path up and down.
+- An orca's own moves instead of stock ones (`render/moves.ts`): a breach that winds up, clears
+  the water and slams down flat with foam; a spyhop (upright, head out, looking for you) for
+  an agent that needs you; resting orcas lie at the surface with the fin out, blow, and now
+  and then slap the water with their flukes. A click sets an orca off. A crab lives on the
+  seabed.
+- Thoughts: now and then an orca thinks out loud in a small bubble, in German or English,
+  fitting its mood ("Just one more fish …", "HELLO?!", "Done. Applause?"). The lines know
+  nothing about the agent's task; the Pod reads no terminal text.
+- The pod reacts to itself: resting orcas turn to watch a breach and one comments on it
+  ("Show-off."); a sinking orca gets sympathy.
+- Rare guests, one at a time: a boat crossing the surface, a seal on an ice floe (a resting
+  orca stands up to look at it: "Snack?") and a jellyfish rising through the water.
+- Signs of life: Orca repeats a working agent's status as it goes; each repeat makes its orca
+  snap a fish from its school, so you can see whether the agent is at it. Passed on only
+  while a view watches (`pod.watch` lease), at most once per agent every three seconds.
+- Orcas that finished more than 30 minutes ago move into the distance, small and faint, so
+  the active ones have the room.
+- Frugal by design: the worker holds no timers, lists a single workspace where that is enough,
+  spaces listings out and stays silent unless something visible changed; a hidden view neither
+  draws nor ticks.
+
+### Fixed
+
+- A question from the agent was drawn as dozing. Orca reports an open question as `waiting`
+  (measured with Claude Code in Orca 1.4.272), which the Pod took for idling; `waiting` and
+  `blocked` now both mean "needs you" in the tank, the summary and the status bar.
+- A turn that ends without a named outcome now earns the breach too; before, only an explicit
+  `success` did, which Orca rarely reports.
+- The worker ignored that Orca repeats an unchanged status many times per turn and that a
+  pane keeps `working` while only a subagent is; repeats now cost nothing and the main
+  agent's clock and outcome count only when it agrees with the pane.

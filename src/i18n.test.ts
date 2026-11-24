@@ -1,0 +1,59 @@
+import { assert, test } from 'orca/testing'
+import type { Summary } from './core/types'
+import { langOf, nameOf, since, stateTone, statusBarText, statusBarTone, summaryParts } from './i18n'
+
+const none: Summary = {
+  total: 0,
+  working: 0,
+  blocked: 0,
+  succeeded: 0,
+  failed: 0,
+  ended: 0,
+  workspaces: 0
+}
+
+test('German speakers get German, everyone else English', () => {
+  assert.equal(langOf('de-DE'), 'de')
+  assert.equal(langOf('DE'), 'de')
+  assert.equal(langOf('fr'), 'en')
+  assert.equal(langOf(null), 'en')
+})
+
+test('the line under the tank names only what is there', () => {
+  const summary = { ...none, total: 4, working: 1, blocked: 1, ended: 2 }
+  assert.deepEqual(
+    summaryParts(summary, 'de').map((p) => p.text),
+    ['4 Orcas', '1 jagt', '1 wartet auf dich', '2 ruhen']
+  )
+  assert.equal(summaryParts(summary, 'de')[2]?.tone, 'blocked')
+  assert.deepEqual(summaryParts(none, 'en'), [{ text: 'No orca in sight', tone: 'plain' }])
+})
+
+test('the status bar puts who needs you first and turns amber', () => {
+  const summary = { ...none, total: 5, working: 4, blocked: 1 }
+  assert.equal(statusBarText(summary, 'de'), '1 wartet auf dich · 4 jagen')
+  assert.equal(statusBarTone(summary), 'warning')
+  assert.equal(statusBarText({ ...none, total: 2, ended: 2 }, 'en'), '2 orcas')
+  assert.equal(statusBarTone(none), 'neutral')
+  assert.equal(statusBarText(none, 'de'), 'Pod')
+})
+
+test('a name tag falls back from title to workspace to Orca', () => {
+  assert.equal(nameOf({ title: ' api-tests ', workspaceName: 'shop' }), 'api-tests')
+  assert.equal(nameOf({ title: '', workspaceName: 'shop' }), 'shop')
+  assert.equal(nameOf({ title: null, workspaceName: null }), 'Orca')
+})
+
+test('time in a state reads in minutes, then hours', () => {
+  assert.equal(since(0, 30_000), '<1 m')
+  assert.equal(since(0, 8 * 60_000), '8 m')
+  assert.equal(since(0, 125 * 60_000), '2 h')
+  assert.equal(since(100, 0), '<1 m')
+})
+
+test('a finished agent reads by how it ended', () => {
+  assert.equal(stateTone({ state: 'working', outcome: null }), 'working')
+  assert.equal(stateTone({ state: 'done', outcome: 'success' }), 'success')
+  assert.equal(stateTone({ state: 'done', outcome: 'failure' }), 'failure')
+  assert.equal(stateTone({ state: 'done', outcome: 'cancellation' }), 'ended')
+})

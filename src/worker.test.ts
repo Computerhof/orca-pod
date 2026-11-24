@@ -1,0 +1,274 @@
+// Runs src/worker.ts's activate(orca) with the orca object Orca passes, over a mock host.
+import { assert, mockHost, mountWorker, test } from 'orca/testing'
+import type { PodSnapshot } from './core/types'
+import * as main from './worker'
+
+const EVENTS = ['agent.status.changed', 'workspace.changed', 'workspace.created', 'workspace.removed']
+main.TIMING.delayMs = 20
+main.TIMING.minGapMs = 0
+const settle = () => new Promise((resolve) => setTimeout(resolve, main.TIMING.delayMs + 80))
+
+function host(over: { settings?: Record<string, boolean>; agents?: unknown[] } = {}) {
+  return mockHost({
+    settings: over.settings ?? {},
+    results: {
+      'workspace.list': {
+        workspaces: [
+          {
+            id: 'w1',
+            kind: 'worktree',
+            name: 'shop',
+            path: '/shop',
+            branch: 'main',
+            hostId: 'local',
+            status: { state: 'working', unread: false, terminalCount: 1, lastActivityAt: null }
+          },
+          {
+            id: 'w2',
+            kind: 'worktree',
+            name: 'empty',
+            path: '/empty',
+            branch: 'main',
+            hostId: 'local',
+            status: { state: 'inactive', unread: false, terminalCount: 0, lastActivityAt: null }
+          }
+        ],
+        truncated: false
+      },
+      'agents.list': {
+        agents: over.agents ?? [
+          { terminalId: 't1', title: 'api-tests', agent: 'claude', state: 'working', stateStartedAt: 10 }
+        ]
+      },
+      'statusBar.update': { ok: true }
+    }
+  })
+}
+
+test('lists every workspace with terminals and answers a view', async () => {
+  const mock = host()
+  const worker = await mountWorker(main, { host: mock, events: EVENTS })
+  const pod = (await worker.request('pod.get', { locale: 'de-DE' })) as PodSnapshot
+  assert.equal(pod.agents.length, 1)
+  assert.equal(pod.agents[0]?.key, 't:t1')
+  assert.equal(pod.agents[0]?.workspaceName, 'shop')
+  assert.equal(pod.agents[0]?.kind, 'claude')
+  // The workspace without terminals is never listed.
+  assert.deepEqual(
+    mock.callsOf('agents.list'),
+    [{ workspaceId: 'w1' }]
+  )
+  assert.deepEqual(worker.refusals, [])
+  await settle()
+  await worker.deactivate()
+})
+
+test('a status change reaches open views and the status bar, in the view language', async () => {
+  const mock = host()
+  const worker = await mountWorker(main, { host: mock, events: EVENTS })
+  await worker.request('pod.get', { locale: 'de' })
+  await worker.emit('agent.status.changed', {
+    workspaceId: 'x',
+    workspaceListId: 'w1',
+    paneKey: 'p1',
+    terminalId: 't1',
+    state: 'blocked',
+    receivedAt: 50
+  })
+  const last = worker.posts.at(-1)
+  assert.equal(last?.event, 'pod.changed')
+  const pod = last?.payload as PodSnapshot
+  assert.equal(pod.agents[0]?.state, 'blocked')
+  assert.equal(pod.agents[0]?.kind, 'claude')
+  assert.equal(pod.summary.blocked, 1)
+  const bar = mock.callsOf('statusBar.update').at(-1) as { text: string; tone: string }
+  assert.equal(bar.text, '1 wartet auf dich')
+  assert.equal(bar.tone, 'warning')
+  assert.deepEqual(worker.refusals, [])
+  await settle()
+  await worker.deactivate()
+})
+
+test('a stranger appears at once and a listing completes it', async () => {
+  const mock = host()
+  const worker = await mountWorker(main, { host: mock, events: EVENTS })
+  const listingsBefore = mock.callsOf('agents.list').length
+  await worker.emit('agent.status.changed', {
+    workspaceId: 'x',
+    workspaceListId: 'w1',
+    paneKey: 'p9',
+    state: 'working',
+    receivedAt: 70
+  })
+  const pod = worker.posts.at(-1)?.payload as PodSnapshot
+  assert.ok(pod.agents.some((agent) => agent.key === 'p:p9' && agent.kind === null))
+  await settle()
+  // One listing of that workspace, not of every workspace.
+  assert.equal(mock.callsOf('agents.list').length, listingsBefore + 1)
+  assert.equal(mock.callsOf('workspace.list').length, 1)
+  await worker.deactivate()
+})
+
+test('says nothing when nothing a view can see has changed', async () => {
+  const mock = host()
+  const worker = await mountWorker(main, { host: mock, events: EVENTS })
+  const same = {
+    workspaceId: 'x',
+    workspaceListId: 'w1',
+    paneKey: 'p1',
+    terminalId: 't1',
+    state: 'working' as const,
+    receivedAt: 10,
+    mainAgent: { state: 'working' as const, stateStartedAt: 10 }
+  }
+  await worker.emit('agent.status.changed', same)
+  const posts = worker.posts.length
+  const bars = mock.callsOf('statusBar.update').length
+  await worker.emit('agent.status.changed', same)
+  await worker.emit('agent.status.changed', same)
+  assert.equal(worker.posts.length, posts)
+  assert.equal(mock.callsOf('statusBar.update').length, bars)
+  await settle()
+  await worker.deactivate()
+})
+
+test('a focus move costs no listing; a closed terminal costs one', async () => {
+  const mock = host()
+  const worker = await mountWorker(main, { host: mock, events: EVENTS })
+  const context = (terminals: string[]) => ({
+    context: {
+      workspaceId: 'w1',
+      branch: 'main',
+      displayName: 'shop',
+      terminals: terminals.map((id) => ({ id }))
+    }
+  })
+  const before = mock.callsOf('agents.list').length
+  await worker.emit('workspace.changed', context(['t1', 't2']))
+  await worker.emit('workspace.changed', context(['t2', 't1']))
+  await settle()
+  assert.equal(mock.callsOf('agents.list').length, before)
+  await worker.emit('workspace.changed', context(['t1']))
+  await settle()
+  assert.equal(mock.callsOf('agents.list').length, before + 1)
+  await worker.deactivate()
+})
+
+test('a removed workspace takes its orcas out of the pod', async () => {
+  const worker = await mountWorker(main, { host: host(), events: EVENTS })
+  await worker.emit('workspace.removed', {
+    workspaceId: 'x',
+    workspaceListId: 'w1',
+    kind: 'worktree',
+    path: '/shop'
+  })
+  assert.equal((worker.posts.at(-1)?.payload as PodSnapshot).agents.length, 0)
+  await worker.deactivate()
+})
+
+test('the demo setting swaps in the made-up pod', async () => {
+  const worker = await mountWorker(main, { host: host({ settings: { demo: true } }), events: EVENTS })
+  const pod = (await worker.request('pod.get', {})) as PodSnapshot
+  assert.equal(pod.agents.length, 10)
+  assert.ok(pod.agents.every((agent) => agent.key.startsWith('demo:')))
+  await settle()
+  await worker.deactivate()
+})
+
+test('an agent with an open question turns the status bar amber', async () => {
+  // Measured in Orca 1.4.272: Claude Code asking the user something is reported as `waiting`.
+  const mock = host()
+  const worker = await mountWorker(main, { host: mock, events: EVENTS })
+  await worker.request('pod.get', { locale: 'en' })
+  await worker.emit('agent.status.changed', {
+    workspaceId: 'x',
+    workspaceListId: 'w1',
+    paneKey: 'p1',
+    terminalId: 't1',
+    state: 'waiting',
+    receivedAt: 50
+  })
+  const bar = mock.callsOf('statusBar.update').at(-1) as { text: string; tone: string }
+  assert.equal(bar.text, '1 waiting for you')
+  assert.equal(bar.tone, 'warning')
+  await settle()
+  await worker.deactivate()
+})
+
+test('a repeated status costs nothing, and a subagent keeps the pane working', async () => {
+  const worker = await mountWorker(main, { host: host(), events: EVENTS })
+  const event = {
+    workspaceId: 'x',
+    workspaceListId: 'w1',
+    paneKey: 'p1',
+    terminalId: 't1',
+    state: 'working' as const,
+    receivedAt: 50,
+    // The main agent is done, a subagent is not: the pane still works, with no outcome yet.
+    mainAgent: { state: 'done' as const, outcome: 'success' as const, stateStartedAt: 40 }
+  }
+  await worker.emit('agent.status.changed', event)
+  const posts = worker.posts.length
+  const pod = worker.posts.at(-1)?.payload as PodSnapshot
+  assert.equal(pod.agents[0]?.state, 'working')
+  assert.equal(pod.agents[0]?.outcome, null)
+  await worker.emit('agent.status.changed', { ...event, receivedAt: 60 })
+  await worker.emit('agent.status.changed', { ...event, receivedAt: 70 })
+  assert.equal(worker.posts.length, posts)
+  await settle()
+  await worker.deactivate()
+})
+
+test('a notification goes out once per call for help, and only when switched on', async () => {
+  const ask = { workspaceId: 'x', workspaceListId: 'w1', paneKey: 'p1', terminalId: 't1', receivedAt: 50 }
+  const quiet = host()
+  const silent = await mountWorker(main, { host: quiet, events: EVENTS })
+  await silent.emit('agent.status.changed', { ...ask, state: 'waiting' })
+  assert.equal(quiet.callsOf('notifications.show').length, 0)
+  await settle()
+  await silent.deactivate()
+
+  const mock = host({ settings: { notify: true } })
+  const worker = await mountWorker(main, { host: mock, events: EVENTS })
+  await worker.emit('agent.status.changed', { ...ask, state: 'waiting' })
+  await worker.emit('agent.status.changed', { ...ask, state: 'waiting', receivedAt: 60 })
+  await worker.emit('agent.status.changed', { ...ask, state: 'blocked', receivedAt: 70 })
+  assert.equal(mock.callsOf('notifications.show').length, 1)
+  await settle()
+  await worker.deactivate()
+})
+
+test('signs of life reach a watching view, sparingly, and nobody else', async () => {
+  main.TIMING.pulseGapMs = 60
+  const working = {
+    workspaceId: 'x',
+    workspaceListId: 'w1',
+    paneKey: 'p1',
+    terminalId: 't1',
+    state: 'working' as const,
+    receivedAt: 50,
+    mainAgent: { state: 'working' as const, stateStartedAt: 10 }
+  }
+  const pulses = (worker: { posts: readonly { event: string }[] }) =>
+    worker.posts.filter((post) => post.event === 'pod.pulse').length
+
+  // Nobody watches: the repeats are dropped.
+  const alone = await mountWorker(main, { host: host(), events: EVENTS })
+  await alone.emit('agent.status.changed', working)
+  await alone.emit('agent.status.changed', working)
+  assert.equal(pulses(alone), 0)
+  await settle()
+  await alone.deactivate()
+
+  const worker = await mountWorker(main, { host: host(), events: EVENTS })
+  await worker.request('pod.watch', {})
+  await worker.emit('agent.status.changed', working)
+  await worker.emit('agent.status.changed', working)
+  await worker.emit('agent.status.changed', working)
+  assert.equal(pulses(worker), 1)
+  await new Promise((resolve) => setTimeout(resolve, 80))
+  await worker.emit('agent.status.changed', working)
+  assert.equal(pulses(worker), 2)
+  await settle()
+  await worker.deactivate()
+})

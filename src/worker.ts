@@ -1,0 +1,346 @@
+// The Pod's worker: the one place that asks Orca who is out there. It keeps the pod for every
+// workspace, tells open views when it changes, and writes the status bar. Its in-memory pod is
+// rebuilt from Orca on every start, so a restart loses nothing.
+//
+// It is a toy, so it must cost next to nothing: no polling and no standing timers (it only
+// reacts to Orca's events), it lists one workspace instead of all where that is enough, it
+// spaces listings out, and it stays silent unless something a view can see has changed.
+import type { OrcaWorkerApi, PluginEvents } from 'orca/worker'
+import { demoAgents } from './core/demo'
+import { needsYou } from './core/behavior'
+import { agentKey, emptyPod, reduce, snapshot } from './core/pod'
+import type { Agent, AgentState, PodSnapshot, PodState } from './core/types'
+import { langOf, nameOf, statusBarText, statusBarTone, text, type Lang } from './i18n'
+import './protocol'
+
+const STATUS_BAR_ITEM = 'pod'
+const LANG_KEY = 'lang'
+const LISTINGS_AT_ONCE = 4
+
+/** Tests shorten these; nothing else writes them. */
+export const TIMING = {
+  /** Orca reports a burst of changes when a workspace opens; one listing answers them all. */
+  delayMs: 150,
+  /** At least this long between two rounds of listings, however many events ask for one. */
+  minGapMs: 5000,
+  /** At most one sign of life per agent in this time reaches the views. */
+  pulseGapMs: 3000,
+  /** How long a view's word that it is watching holds. */
+  watchMs: 90_000
+}
+
+type ListedAgent = {
+  terminalId: string | null
+  title: string | null
+  agent: string | null
+  state: AgentState
+  stateStartedAt: number
+  sessionId?: string | null
+}
+
+export default async function activate(orca: OrcaWorkerApi): Promise<void> {
+  let pod: PodState = emptyPod
+  let lang: Lang = langOf((await orca.storage.get(LANG_KEY)) as string | null)
+  let demo = (await orca.settings.get('demo')) === true
+  let notify = (await orca.settings.get('notify')) === true
+  const workspaceNames = new Map<string, string>()
+  /** Terminal ids of each workspace as last reported while it had focus. */
+  const terminalsSeen = new Map<string, string>()
+
+  // --- telling the views and the status bar, only when there is something new to tell
+
+  let lastPosted = ''
+  let lastBar = ''
+
+  function current(): PodSnapshot {
+    return demo
+      ? snapshot(reduce(emptyPod, { type: 'synced', agents: demoAgents(Date.now()) }))
+      : snapshot(pod)
+  }
+
+  function publish(): void {
+    const now = current()
+    const posted = JSON.stringify(now)
+    if (posted !== lastPosted) {
+      lastPosted = posted
+      orca.panels.post('pod.changed', now)
+    }
+    const text = statusBarText(now.summary, lang)
+    const tone = statusBarTone(now.summary)
+    if (`${tone}|${text}` !== lastBar) {
+      lastBar = `${tone}|${text}`
+      void orca.host
+        .call('statusBar.update', { id: STATUS_BAR_ITEM, text, tone })
+        // The status bar exists only in the desktop app; a headless Orca has none to update.
+        .catch((error: unknown) => orca.log(`status bar: ${String(error)}`))
+    }
+  }
+
+  // --- signs of life, passed on only while someone watches
+
+  let watchedUntil = 0
+  const lastPulse = new Map<string, number>()
+
+  function watched(): number {
+    watchedUntil = Date.now() + TIMING.watchMs
+    return watchedUntil
+  }
+
+  function pulse(key: string): void {
+    const now = Date.now()
+    if (now >= watchedUntil || now - (lastPulse.get(key) ?? 0) < TIMING.pulseGapMs) {
+      return
+    }
+    if (lastPulse.size > 200) {
+      lastPulse.clear()
+    }
+    lastPulse.set(key, now)
+    orca.panels.post('pod.pulse', { key })
+  }
+
+  // --- asking Orca
+
+  async function listWorkspace(workspaceId: string): Promise<Agent[]> {
+    const { agents } = (await orca.host.call('agents.list', { workspaceId })) as {
+      agents: ListedAgent[]
+    }
+    return agents.map((listed, index) => {
+      // A pane Orca lists without a terminal id still needs a key that is stable per listing.
+      const key = agentKey({ terminalId: listed.terminalId }) ?? `l:${workspaceId}:${index}`
+      const before = pod.agents[key]
+      return {
+        key,
+        workspaceId,
+        workspaceName: workspaceNames.get(workspaceId) ?? null,
+        title: listed.title,
+        kind: listed.agent,
+        state: listed.state,
+        // A listing does not say how a finished agent ended; an event that came earlier did.
+        outcome: before?.state === 'done' && listed.state === 'done' ? before.outcome : null,
+        stateStartedAt: listed.stateStartedAt,
+        sessionId: listed.sessionId ?? null
+      }
+    })
+  }
+
+  async function syncAll(): Promise<void> {
+    // `includeStatus` arrived with host API 1.7; an older Orca refuses the unknown field.
+    const withStatus = orca.api.minor >= 7
+    const { workspaces } = await orca.host.call(
+      'workspace.list',
+      withStatus ? { includeStatus: true } : {}
+    )
+    workspaceNames.clear()
+    for (const workspace of workspaces) {
+      workspaceNames.set(workspace.id, workspace.name)
+    }
+    // A workspace without terminals has no agents: skip its listing when Orca tells us.
+    const candidates = workspaces.filter((w) => !w.status || w.status.terminalCount > 0)
+    const agents: Agent[] = []
+    for (let i = 0; i < candidates.length; i += LISTINGS_AT_ONCE) {
+      const batch = candidates.slice(i, i + LISTINGS_AT_ONCE)
+      const listed = await Promise.all(
+        batch.map((workspace) =>
+          listWorkspace(workspace.id).catch((error: unknown) => {
+            // One workspace that cannot be listed (gone, a host offline) must not empty the pod.
+            orca.log(`agents.list ${workspace.id}: ${String(error)}`)
+            return Object.values(pod.agents).filter((a) => a.workspaceId === workspace.id)
+          })
+        )
+      )
+      agents.push(...listed.flat())
+    }
+    pod = reduce(pod, { type: 'synced', agents })
+  }
+
+  async function syncWorkspace(workspaceId: string): Promise<void> {
+    const agents = await listWorkspace(workspaceId)
+    pod = reduce(pod, { type: 'workspaceSynced', workspaceId, agents })
+  }
+
+  // --- one round of listings at a time, spaced out, merging every request made meanwhile
+
+  let wanted: Set<string> | 'all' | null = null
+  let timer: ReturnType<typeof setTimeout> | undefined
+  let running = false
+  let lastRoundAt = 0
+
+  function want(target: string | 'all'): void {
+    // A workspace this worker has never listed needs the full listing to learn its name.
+    if (target === 'all' || wanted === 'all' || !workspaceNames.has(target)) {
+      wanted = 'all'
+    } else {
+      wanted = (wanted ?? new Set<string>()).add(target)
+    }
+    arm()
+  }
+
+  function arm(): void {
+    if (timer || running || !wanted) {
+      return
+    }
+    const wait = Math.max(TIMING.delayMs, lastRoundAt + TIMING.minGapMs - Date.now())
+    timer = setTimeout(() => void round(), wait)
+  }
+
+  async function round(): Promise<void> {
+    timer = undefined
+    const target = wanted
+    wanted = null
+    if (!target) {
+      return
+    }
+    running = true
+    try {
+      if (target === 'all') {
+        await syncAll()
+      } else {
+        for (const workspaceId of target) {
+          await syncWorkspace(workspaceId)
+        }
+      }
+      publish()
+    } catch (error) {
+      orca.log(`sync: ${String(error)}`)
+    } finally {
+      running = false
+      lastRoundAt = Date.now()
+      arm()
+    }
+  }
+
+  // --- Orca's events
+
+  function onStatus(payload: PluginEvents['agent.status.changed']): void {
+    const key = agentKey(payload)
+    if (!key) {
+      return
+    }
+    const workspaceId = payload.workspaceListId ?? payload.workspaceId
+    const known = pod.agents[key]
+    // `state` covers the pane with its subagents; `mainAgent` may already be further (done
+    // while a subagent still works). Its clock and outcome only count when the two agree.
+    const main = payload.mainAgent?.state === payload.state ? payload.mainAgent : undefined
+    const stateStartedAt =
+      main?.stateStartedAt ??
+      (known?.state === payload.state ? known.stateStartedAt : payload.receivedAt)
+    const outcome = main?.outcome ?? null
+    // Orca repeats an agent's status many times while it works: nothing new, nothing to do.
+    if (
+      known?.kind &&
+      known.state === payload.state &&
+      known.stateStartedAt === stateStartedAt &&
+      known.outcome === (payload.state === 'done' ? outcome : null) &&
+      (!payload.title || payload.title === known.title)
+    ) {
+      // Nothing new for the pod, but the repeat itself says the agent is at it.
+      if (payload.state === 'working') {
+        pulse(key)
+      }
+      return
+    }
+    pod = reduce(pod, {
+      type: 'agentChanged',
+      agent: {
+        key,
+        state: payload.state,
+        stateStartedAt,
+        outcome,
+        ...(workspaceId ? { workspaceId, workspaceName: workspaceNames.get(workspaceId) ?? null } : {}),
+        ...(payload.title ? { title: payload.title } : {}),
+        ...(payload.sessionId ? { sessionId: payload.sessionId } : {})
+      }
+    })
+    publish()
+    // Only a change seen as it happens calls you, and only if you asked for it.
+    const now = pod.agents[key]
+    if (notify && !demo && now && needsYou(now) && !(known && needsYou(known))) {
+      void orca.host
+        .call('notifications.show', {
+          title: text(lang).notify(nameOf(now)),
+          ...(now.workspaceName ? { body: now.workspaceName } : {})
+        })
+        .catch((error: unknown) => orca.log(`notification: ${String(error)}`))
+    }
+    // An event does not name the agent's kind: a listing of its workspace completes a newcomer.
+    if (!known?.kind && workspaceId) {
+      want(workspaceId)
+    }
+  }
+
+  /** Fires on every focus move too, so it only costs a listing when the focused workspace's
+   *  terminals really changed: the one hint that an agent left, since no event says so. */
+  function onWorkspaceChanged(payload: PluginEvents['workspace.changed']): void {
+    const context = payload.context
+    if (!context?.workspaceId) {
+      return
+    }
+    const terminals = context.terminals
+      .map((terminal) => terminal.id)
+      .sort()
+      .join(',')
+    const before = terminalsSeen.get(context.workspaceId)
+    terminalsSeen.set(context.workspaceId, terminals)
+    if (before !== undefined && before !== terminals) {
+      want(context.workspaceId)
+    }
+  }
+
+  orca.events.on('agent.status.changed', onStatus)
+  orca.events.on('workspace.changed', onWorkspaceChanged)
+  orca.events.on('workspace.created', () => want('all'))
+  orca.events.on('workspace.removed', (payload) => {
+    const workspaceId = payload.workspaceListId ?? payload.workspaceId
+    workspaceNames.delete(workspaceId)
+    terminalsSeen.delete(payload.workspaceId)
+    pod = reduce(pod, { type: 'workspaceRemoved', workspaceId })
+    publish()
+  })
+
+  orca.settings.onDidChange(({ key }) => {
+    if (key === 'notify') {
+      void orca.settings.get('notify').then((value) => {
+        notify = value === true
+      })
+    }
+    if (key !== 'demo') {
+      return
+    }
+    void orca.settings.get('demo').then((value) => {
+      demo = value === true
+      publish()
+    })
+  })
+
+  orca.panels.handle('pod.get', async (input) => {
+    const next = langOf(input?.locale)
+    if (input?.locale && next !== lang) {
+      lang = next
+      await orca.storage.set(LANG_KEY, lang)
+      publish()
+    }
+    // A view that opens is the moment to notice agents that left unannounced elsewhere.
+    want('all')
+    watched()
+    return current()
+  })
+
+  orca.panels.handle('pod.watch', async () => ({ until: watched() }))
+
+  // Turns the made-up pod on or off: the same switch as the `demo` setting, for a button in a
+  // view or `orca plugin dev request . pod.setDemo --data '{"on":true}'` while developing.
+  orca.panels.handle('pod.setDemo', async (input) => {
+    await orca.settings.set('demo', input.on)
+    demo = input.on
+    publish()
+    return current()
+  })
+
+  try {
+    await syncAll()
+  } catch (error) {
+    orca.log(`first sync: ${String(error)}`)
+  }
+  lastRoundAt = Date.now()
+  publish()
+}

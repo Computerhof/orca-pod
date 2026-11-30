@@ -51,6 +51,8 @@ const SLICES = 8
 
 type Actor = {
   agent: Agent
+  /** A long way from where it is headed: the one kind of swimming that needs the fast rate. */
+  far: boolean
   look: Identity
   behavior: Behavior
   /** What decides the sprite and tag; a change means new bitmaps. */
@@ -147,6 +149,10 @@ export class Tank {
   private last = 0
   private timer: ReturnType<typeof setTimeout> | undefined
   private frame = 0
+  private frames = 0
+  /** Set by the view: someone asked to go to this agent. */
+  onOpen: (key: string) => void = () => undefined
+  private failed: string | null = null
   private visible = true
   private first = true
   private readonly observer: ResizeObserver
@@ -165,6 +171,7 @@ export class Tank {
     this.observer = new ResizeObserver(() => this.resize())
     this.observer.observe(host)
     this.canvas.addEventListener('click', (event) => this.poke(event.offsetX, event.offsetY))
+    this.canvas.addEventListener('dblclick', (event) => this.open(event.offsetX, event.offsetY))
     this.resize()
   }
 
@@ -230,6 +237,7 @@ export class Tank {
           sayLeft: 0,
           lookAt: 0,
           lookLeft: 0,
+          far: true,
           sinking: 0,
           leaving: false,
           // The orcas of the first listing are simply there; later ones swim in from the side.
@@ -529,7 +537,7 @@ export class Tank {
         actor.move?.kind === 'breach' ||
         actor.move?.kind === 'shake' ||
         actor.leaving ||
-        Math.abs(actor.home.x - actor.x) + Math.abs(actor.home.y - actor.y) > this.length * 0.9
+        actor.far
       ) {
         busy += 1
       }
@@ -562,13 +570,43 @@ export class Tank {
     this.frame = requestAnimationFrame((at) => this.tick(at))
   }
 
+  /** What the loop did since the last call, for the view's report to the worker. */
+  health(): {
+    frames: number
+    rate: number
+    orcas: number
+    motion: string
+    visible: boolean
+    width: number
+    error?: string
+  } {
+    const report = {
+      frames: this.frames,
+      rate: this.rate(),
+      orcas: this.actors.size,
+      motion: this.options.motion,
+      visible: this.visible,
+      width: this.width,
+      ...(this.failed ? { error: this.failed } : {})
+    }
+    this.frames = 0
+    this.failed = null
+    return report
+  }
+
   private tick(at: number): void {
     const rate = this.rate()
     const step = rate === 0 || this.last === 0 ? 0 : Math.min(0.25, (at - this.last) / 1000)
     this.last = at
     this.time += step
-    this.update(step, rate === 0)
-    this.draw()
+    // One frame that fails must not end the loop: the tank would stand still for good.
+    try {
+      this.update(step, rate === 0)
+      this.draw()
+    } catch (error) {
+      this.failed ??= error instanceof Error ? (error.stack ?? error.message).slice(0, 600) : String(error)
+    }
+    this.frames += 1
     if (rate === 0) {
       // A still tank holds no timer; `wake` starts it again when something changes.
       this.last = 0
@@ -750,21 +788,42 @@ export class Tank {
     this.remark = { at: t, mood: guest.kind, except: '' }
   }
 
-  /** A click on an orca sets it off: the tank is a toy. */
-  private poke(x: number, y: number): void {
-    if (this.options.motion === 'off') {
-      return
-    }
+  /** The orca up front under a point, if any. */
+  private hit(x: number, y: number): Actor | null {
     let nearest: Actor | null = null
     let best = this.length * 0.55
     for (const actor of this.actors.values()) {
-      const distance = Math.hypot(actor.x - x, actor.y - y)
-      if (!actor.leaving && !actor.move && actor.behavior.zone !== 'back' && distance < best) {
+      // An orca in the middle of a move is drawn away from where it swims: aim at the picture.
+      const pose = this.poseOf(actor)
+      const distance = Math.hypot(actor.x + (pose?.dx ?? 0) - x, actor.y + (pose?.dy ?? 0) - y)
+      if (!actor.leaving && actor.behavior.zone !== 'back' && distance < best) {
         best = distance
         nearest = actor
       }
     }
+    return nearest
+  }
+
+  /** A double click on any orca goes to its agent. */
+  private open(x: number, y: number): void {
+    const actor = this.hit(x, y)
+    if (actor) {
+      this.onOpen(actor.agent.key)
+    }
+  }
+
+  /** A click on an orca that needs you goes to its agent; on any other it sets it off: the
+   *  tank is a toy. */
+  private poke(x: number, y: number): void {
+    const nearest = this.hit(x, y)
     if (!nearest) {
+      return
+    }
+    if (nearest.behavior.pose === 'nudge') {
+      this.onOpen(nearest.agent.key)
+      return
+    }
+    if (this.options.motion === 'off' || nearest.move) {
       return
     }
     const { pose, zone } = nearest.behavior
@@ -888,6 +947,9 @@ export class Tank {
       if (actor.move?.kind !== 'breach') {
         actor.sinking = Math.max(0, actor.sinking - step)
         const ease = 1 - Math.exp(-step * (actor.sinking > 0 ? 0.7 : actor.leaving ? 1.2 : 2.4))
+        // Far from where it is headed (not from home: a hunter's figure of eight leaves home
+        // all the time, which is no reason for the fast rate).
+        actor.far = Math.abs(tx - actor.x) + Math.abs(ty - actor.y) > length * 0.9
         actor.x += (tx - actor.x) * ease
         actor.y += (ty - actor.y) * ease
       }

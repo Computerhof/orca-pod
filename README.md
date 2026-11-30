@@ -19,12 +19,20 @@ seal on an ice floe, a jellyfish. Orcas that finished long ago drift small in th
 | Editor tab | The tank in landscape. Create one with **+ → Pod** (a `.pod` file is the tab's handle) |
 | Right sidebar | The same tank in portrait, next to your terminal |
 
+## Clicking an orca
+
+| Orca | Click | Double click |
+|---|---|---|
+| Needs you (at the glass) | Goes to its agent: Orca shows the workspace and focuses the terminal | The same |
+| Any other | It jumps, stands up or shakes itself | Goes to its agent |
+
 ## Access it asks for
 
 | Capability | Why |
 |---|---|
 | `agent:read` | List agents and hear status changes |
 | `workspace:read` | List all workspaces and hear them open and close |
+| `workspace:write` | Only to focus the terminal of an orca you click; it opens, renames and runs nothing else |
 | `storage:own` | Remember the status bar language |
 | `settings:own` | Its own settings |
 | `notifications:show` | Only for the optional "Notify me" setting, which is off by default |

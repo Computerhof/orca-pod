@@ -48,12 +48,14 @@ function el<K extends keyof HTMLElementTagNameMap>(
 }
 
 function motionOf(value: unknown): Motion {
-  // Someone who asked their system for less motion gets a still tank, whatever the setting.
-  if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
-    return 'off'
-  }
+  // The Motion setting alone decides. The frame's `prefers-reduced-motion` does not: Orca
+  // 1.4.277 reported `reduce` on a Windows that asks for no such thing, and the tank stood
+  // still with no hint why. The report to the worker still carries what the frame says.
   return value === 'calm' || value === 'off' ? value : 'full'
 }
+
+/** How long a view waits before it asks a silent worker again. */
+const RETRY_MS = 30_000
 
 async function readOptions(lang: Lang): Promise<TankOptions> {
   const settings = await orca.settings.get().catch(() => ({}) as Record<string, unknown>)
@@ -88,6 +90,9 @@ export async function startPod(root: HTMLElement): Promise<void> {
 
   const tank = new Tank(tankHost, currentScheme(), await readOptions(lang))
   tankHost.append(empty)
+  tank.onOpen = (key) => {
+    void orca.plugin.request('pod.focus', { key }).catch(() => undefined)
+  }
   let pod: PodSnapshot | null = null
 
   /** The words around the tank change only when the pod does, so they are plain DOM. */
@@ -130,7 +135,10 @@ export async function startPod(root: HTMLElement): Promise<void> {
       // Once a minute: let time-driven changes show, and tell the worker someone still watches.
       minute = setInterval(() => {
         show()
-        void orca.plugin.request('pod.watch', {}).catch(() => undefined)
+        const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+        void orca.plugin
+          .request('pod.watch', { health: { ...tank.health(), reduced } })
+          .catch(() => undefined)
       }, 60_000)
       void orca.plugin.request('pod.watch', {}).catch(() => undefined)
     }
@@ -154,11 +162,22 @@ export async function startPod(root: HTMLElement): Promise<void> {
   })
   document.addEventListener('visibilitychange', watch)
 
-  try {
-    pod = await orca.plugin.request('pod.get', { locale: orca.locale })
-  } catch (error) {
-    root.replaceChildren(el('div', 'error muted', `Pod: ${String(error)}`))
-    return
+  // The worker may not answer yet (Orca starting, the plugin reloading): keep the tank and ask
+  // again rather than give up for as long as the view lives.
+  const notice = el('div', 'error muted')
+  notice.hidden = true
+  view.append(notice)
+  async function load(): Promise<void> {
+    try {
+      pod = await orca.plugin.request('pod.get', { locale: orca.locale })
+    } catch (error) {
+      notice.textContent = `Pod: ${String(error)}`
+      notice.hidden = false
+      setTimeout(() => void load(), RETRY_MS)
+      return
+    }
+    notice.hidden = true
+    watch()
   }
-  watch()
+  await load()
 }

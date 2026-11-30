@@ -13,6 +13,7 @@
   "capabilities": [
     { "kind": "agent:read" },
     { "kind": "workspace:read" },
+    { "kind": "workspace:write" },
     { "kind": "storage:own" },
     { "kind": "settings:own" },
     { "kind": "notifications:show" }

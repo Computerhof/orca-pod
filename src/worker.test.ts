@@ -1,5 +1,5 @@
 // Runs src/worker.ts's activate(orca) with the orca object Orca passes, over a mock host.
-import { assert, mockHost, mountWorker, test } from 'orca/testing'
+import { assert, hostError, mockHost, mountWorker, test } from 'orca/testing'
 import type { PodSnapshot } from './core/types'
 import * as main from './worker'
 
@@ -269,6 +269,47 @@ test('signs of life reach a watching view, sparingly, and nobody else', async ()
   await new Promise((resolve) => setTimeout(resolve, 80))
   await worker.emit('agent.status.changed', working)
   assert.equal(pulses(worker), 2)
+  await settle()
+  await worker.deactivate()
+})
+
+test('a refused listing is asked again until Orca answers', async () => {
+  main.TIMING.retryMs = 40
+  const mock = host()
+  const listing = { workspaces: [], truncated: false }
+  mock.respond('workspace.list', hostError('unavailable', 'not now'))
+  const worker = await mountWorker(main, { host: mock, events: EVENTS })
+  assert.equal(mock.callsOf('agents.list').length, 0)
+  mock.respond('workspace.list', {
+    ...listing,
+    workspaces: [
+      {
+        id: 'w1',
+        kind: 'worktree',
+        name: 'shop',
+        path: '/shop',
+        branch: 'main',
+        hostId: 'local',
+        status: { state: 'working', unread: false, terminalCount: 1, lastActivityAt: null }
+      }
+    ]
+  })
+  await new Promise((resolve) => setTimeout(resolve, 200))
+  assert.deepEqual(mock.callsOf('agents.list'), [{ workspaceId: 'w1' }])
+  assert.equal(((await worker.request('pod.get', {})) as PodSnapshot).agents.length, 1)
+  main.TIMING.retryMs = 30_000
+  await worker.deactivate()
+})
+
+test('a clicked orca takes you to its terminal, a made-up one nowhere', async () => {
+  const mock = host()
+  mock.respond('terminal.focus', { focused: true })
+  const worker = await mountWorker(main, { host: mock, events: EVENTS })
+  assert.deepEqual(await worker.request('pod.focus', { key: 't:t1' }), { focused: true })
+  assert.deepEqual(mock.callsOf('terminal.focus'), [{ terminalId: 't1' }])
+  assert.deepEqual(await worker.request('pod.focus', { key: 'demo:1' }), { focused: false })
+  assert.equal(mock.callsOf('terminal.focus').length, 1)
+  assert.deepEqual(worker.refusals, [])
   await settle()
   await worker.deactivate()
 })

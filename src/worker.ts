@@ -11,6 +11,7 @@ import { needsYou } from './core/behavior'
 import { agentKey, emptyPod, reduce, snapshot } from './core/pod'
 import type { Agent, AgentState, PodSnapshot, PodState } from './core/types'
 import { langOf, nameOf, statusBarText, statusBarTone, text, type Lang } from './i18n'
+import type { ViewHealth } from './protocol'
 import './protocol'
 
 const STATUS_BAR_ITEM = 'pod'
@@ -26,7 +27,10 @@ export const TIMING = {
   /** At most one sign of life per agent in this time reaches the views. */
   pulseGapMs: 3000,
   /** How long a view's word that it is watching holds. */
-  watchMs: 90_000
+  watchMs: 90_000,
+  /** A listing Orca refused is asked again after this long, then ever more rarely. */
+  retryMs: 30_000,
+  retryMaxMs: 600_000
 }
 
 type ListedAgent = {
@@ -164,6 +168,20 @@ export default async function activate(orca: OrcaWorkerApi): Promise<void> {
   let timer: ReturnType<typeof setTimeout> | undefined
   let running = false
   let lastRoundAt = 0
+  let failures = 0
+  let again: ReturnType<typeof setTimeout> | undefined
+
+  /** Orca can refuse for a while (restarting, updating, consent in flux). Without another try
+   *  the pod would stay as it was for good: no event repeats what a failed listing missed. */
+  function retry(): void {
+    failures += 1
+    clearTimeout(again)
+    const wait = Math.min(TIMING.retryMaxMs, TIMING.retryMs * 2 ** (failures - 1))
+    again = setTimeout(() => {
+      again = undefined
+      want('all')
+    }, wait)
+  }
 
   function want(target: string | 'all'): void {
     // A workspace this worker has never listed needs the full listing to learn its name.
@@ -199,9 +217,11 @@ export default async function activate(orca: OrcaWorkerApi): Promise<void> {
           await syncWorkspace(workspaceId)
         }
       }
+      failures = 0
       publish()
     } catch (error) {
       orca.log(`sync: ${String(error)}`)
+      retry()
     } finally {
       running = false
       lastRoundAt = Date.now()
@@ -325,7 +345,42 @@ export default async function activate(orca: OrcaWorkerApi): Promise<void> {
     return current()
   })
 
-  orca.panels.handle('pod.watch', async () => ({ until: watched() }))
+  // A view that stands still although it has orcas to move, or whose drawing failed, is a
+  // defect nobody can see from outside: it goes to the log, once per distinct finding.
+  const reported = new Set<string>()
+  let lastHealth: { at: number; health: ViewHealth } | null = null
+  orca.panels.handle('pod.health', async () => lastHealth)
+  orca.panels.handle('pod.watch', async (input) => {
+    const health = input?.health
+    if (health) {
+      lastHealth = { at: Date.now(), health }
+      const finding = health.error
+        ? `view: frame failed: ${health.error}`
+        : health.frames === 0 && health.rate > 0 && health.orcas > 0
+          ? `view: stands still (wants ${health.rate}/s, ${health.orcas} orcas)`
+          : null
+      if (finding && !reported.has(finding) && reported.size < 20) {
+        reported.add(finding)
+        orca.log(finding)
+      }
+    }
+    return { until: watched() }
+  })
+
+  // The one thing the Pod does with `workspace:write`: go to the terminal of a clicked orca.
+  orca.panels.handle('pod.focus', async (input) => {
+    const terminalId = input.key.startsWith('t:') ? input.key.slice(2) : ''
+    // `terminal.focus` arrived with host API 1.7; the made-up pod has no terminals.
+    if (!terminalId || demo || orca.api.minor < 7) {
+      return { focused: false }
+    }
+    try {
+      return await orca.host.call('terminal.focus', { terminalId })
+    } catch (error) {
+      orca.log(`focus ${terminalId}: ${String(error)}`)
+      return { focused: false }
+    }
+  })
 
   // Turns the made-up pod on or off: the same switch as the `demo` setting, for a button in a
   // view or `orca plugin dev request . pod.setDemo --data '{"on":true}'` while developing.
@@ -340,6 +395,7 @@ export default async function activate(orca: OrcaWorkerApi): Promise<void> {
     await syncAll()
   } catch (error) {
     orca.log(`first sync: ${String(error)}`)
+    retry()
   }
   lastRoundAt = Date.now()
   publish()

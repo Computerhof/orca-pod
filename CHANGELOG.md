@@ -18,7 +18,7 @@ All notable changes to this project are listed here. The format follows
   school of fish while working, nudge the glass with a "?" when blocked, doze at the surface
   while waiting, breach on success, sink to the floor on failure and shake off a cancellation.
   Each has its own dorsal fin, saddle patch and eye patch; the saddle patch carries the
-  vendor's colour. Dark and light palettes; a still tank with motion off or reduced motion.
+  vendor's colour. Dark and light palettes; a still tank with motion off.
 - An agent that needs you cannot be missed: the orca darts to the glass, jumps, knocks (rings
   spread from the glass) and keeps jumping until you come. Optional desktop notification
   (setting `notify`, off by default; capability `notifications:show`).
@@ -47,6 +47,22 @@ All notable changes to this project are listed here. The format follows
 
 ### Fixed
 
+- Clicking an orca took you nowhere. A click on an orca that needs you, or a double click on
+  any orca, now shows its workspace and focuses its terminal (`terminal.focus`, host API 1.7).
+  This needs the new capability `workspace:write`, so Orca asks for approval again.
+- The tank stood still for good when Orca's panel frame reported `prefers-reduced-motion`,
+  which it did on a system that asks for no such thing (seen with Orca 1.4.277). The Motion
+  setting alone decides now; choose Off or Calm there for less movement.
+- The tank ran at 30 frames a second whenever an agent worked: a hunter's figure of eight
+  counted as a long journey. Travel is now measured against where the orca is headed, which
+  brings a working pod back to about 11 frames a second (measured over three minutes).
+- A frame that fails no longer ends the animation. A visible view tells the worker once a
+  minute how it fares; a view that stands still or whose drawing failed is written to the plugin
+  log, and `orca plugin dev request . pod.health` shows the last report.
+- The Pod could stay frozen after Orca refused a listing once (Orca restarting or updating, the
+  plugin's approval in flux): nothing asked again. The worker now retries after 30 seconds, then
+  ever more rarely up to every 10 minutes, and a view whose first request fails keeps the tank
+  and asks again instead of showing an error for good.
 - A question from the agent was drawn as dozing. Orca reports an open question as `waiting`
   (measured with Claude Code in Orca 1.4.272), which the Pod took for idling; `waiting` and
   `blocked` now both mean "needs you" in the tank, the summary and the status bar.

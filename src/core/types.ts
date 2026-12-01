@@ -25,6 +25,9 @@ export type Agent = {
   /** Epoch milliseconds. */
   stateStartedAt: number
   sessionId: string | null
+  /** An agent without a terminal: a session Orca runs by itself (a bot, a dispatched chat).
+   *  A helper is in the pod only while it has something to do. */
+  helper?: boolean
 }
 
 /** A status change: what an event knows. Missing fields keep the agent's earlier value. */

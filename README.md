@@ -19,12 +19,20 @@ seal on an ice floe, a jellyfish. Orcas that finished long ago drift small in th
 | Editor tab | The tank in landscape. Create one with **+ → Pod** (a `.pod` file is the tab's handle) |
 | Right sidebar | The same tank in portrait, next to your terminal |
 
+## Helpers
+
+A session Orca runs by itself, without a terminal (a bot, a dispatched chat), is a helper: a
+calf, smaller than the others, always in a hurry and tagged "helper". It is in the pod only
+while it has something to do and swims off when it is done.
+
 ## Clicking an orca
 
 | Orca | Click | Double click |
 |---|---|---|
 | Needs you (at the glass) | Goes to its agent: Orca shows the workspace and focuses the terminal | The same |
 | Any other | It jumps, stands up or shakes itself | Goes to its agent |
+
+A helper has no terminal: going to it shows its workspace.
 
 ## Access it asks for
 

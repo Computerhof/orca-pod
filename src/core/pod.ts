@@ -49,7 +49,8 @@ export function reduce(pod: PodState, event: PodEvent): PodState {
         // An outcome belongs to one `done`; it never carries over into the next state.
         outcome: update.state === 'done' ? (update.outcome ?? null) : null,
         stateStartedAt: update.stateStartedAt,
-        sessionId: update.sessionId ?? before?.sessionId ?? null
+        sessionId: update.sessionId ?? before?.sessionId ?? null,
+        ...((update.helper ?? before?.helper) ? { helper: true } : {})
       }
       return { agents: { ...pod.agents, [agent.key]: agent } }
     }

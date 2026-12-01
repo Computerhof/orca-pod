@@ -47,6 +47,10 @@ All notable changes to this project are listed here. The format follows
 
 ### Fixed
 
+- Sessions Orca runs by itself (bots, dispatched chats) were missing: they have no terminal,
+  and the Pod skipped every workspace without one. They are helpers now: calves, smaller and
+  quicker, tagged "helper", with lines of their own. A helper is in the pod only while it works
+  and leaves when it is done. Measured with Orca 1.4.284.
 - Clicking an orca took you nowhere. A click on an orca that needs you, or a double click on
   any orca, now shows its workspace and focuses its terminal (`terminal.focus`, host API 1.7).
   This needs the new capability `workspace:write`, so Orca asks for approval again.

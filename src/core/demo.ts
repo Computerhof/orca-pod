@@ -38,6 +38,7 @@ export function demoAgents(now: number): Agent[] {
     demoAgent(7, 'tools', 'refactor', 'claude', 'working', 1, now),
     demoAgent(8, 'tools', 'triage', 'gemini', 'working', 3, now),
     demoAgent(9, 'tools', 'old-notes', 'codex', 'done', 95, now),
-    demoAgent(10, 'shop', 'last-week', 'claude', 'done', 240, now, 'success')
+    demoAgent(10, 'shop', 'last-week', 'claude', 'done', 240, now, 'success'),
+    { ...demoAgent(11, 'triage-bot', '', 'claude', 'working', 2, now), title: null, helper: true }
   ]
 }

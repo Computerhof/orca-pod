@@ -25,6 +25,7 @@ const TEXT = {
       waiting: 'fragt dich',
       success: 'fertig',
       failure: 'gescheitert',
+      helper: 'Helfer',
       ended: 'ruht'
     }
   },
@@ -44,6 +45,7 @@ const TEXT = {
       waiting: 'asks you',
       success: 'done',
       failure: 'failed',
+      helper: 'helper',
       ended: 'resting'
     }
   }

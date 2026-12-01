@@ -17,6 +17,8 @@ export type Mood =
   | 'boat'
   | 'seal'
   | 'jelly'
+  /** A helper at work: a session Orca runs by itself. */
+  | 'helping'
 
 export type Sayings = Record<Mood, readonly string[]>
 
@@ -52,7 +54,8 @@ const DE: Sayings = {
   ouch: ['Autsch.', 'Kopf hoch.', 'Passiert den Besten.', 'Oh.'],
   boat: ['Touristen.', 'Winkt mal alle.', 'Schon wieder die.'],
   seal: ['Snack?', 'Na, du?', 'Nur gucken.'],
-  jelly: ['Nicht essbar.', 'Glibber.', 'Die schon wieder.']
+  jelly: ['Nicht essbar.', 'Glibber.', 'Die schon wieder.'],
+  helping: ['Bin schon dran!', 'Wird erledigt.', 'Ich mach das.', 'Gleich fertig, Chef.', 'Zack, zack.', 'Kein Problem.']
 }
 
 const EN: Sayings = {
@@ -84,7 +87,8 @@ const EN: Sayings = {
   ouch: ['Ouch.', 'Chin up.', 'Happens to the best.', 'Oh.'],
   boat: ['Tourists.', 'Everybody wave.', 'Them again.'],
   seal: ['Snack?', 'Well, hello.', 'Just looking.'],
-  jelly: ['Not edible.', 'Wobbly.', 'That one again.']
+  jelly: ['Not edible.', 'Wobbly.', 'That one again.'],
+  helping: ['On it!', 'Consider it done.', 'Leave it to me.', 'Nearly there, boss.', 'Chop, chop.', 'No problem.']
 }
 
 export function sayingsOf(lang: 'de' | 'en'): Sayings {

@@ -109,10 +109,12 @@ type Particle = { x: number; y: number; vx: number; vy: number; life: number; dr
 export type TankOptions = {
   motion: Motion
   showNames: boolean
-  notes: { waiting: string; blocked: string; failure: string }
+  notes: { waiting: string; blocked: string; failure: string; helper: string }
   sayings: Sayings
   font: string
 }
+
+const CALF = 0.62
 
 function clamp(value: number, low: number, high: number): number {
   return Math.min(high, Math.max(low, value))
@@ -395,9 +397,11 @@ export class Tank {
         : faded
           ? 'failure'
           : 'plain'
+    // A helper is a calf: the same animal, a good deal smaller.
+    const length = this.length * (agent.helper ? CALF : 1)
     const style = [
       vendor.color,
-      this.length,
+      length,
       glow,
       faded,
       name,
@@ -410,9 +414,9 @@ export class Tank {
       return
     }
     actor.style = style
-    actor.sprite = this.cached(`o|${actor.look.seed}|${vendor.color}|${this.length}|${glow}|${faded}`, () =>
+    actor.sprite = this.cached(`o|${actor.look.seed}|${vendor.color}|${length}|${glow}|${faded}`, () =>
       orcaSprite(
-        { look: actor.look, color: vendor.color, length: this.length, ratio: this.ratio, glow, faded },
+        { look: actor.look, color: vendor.color, length, ratio: this.ratio, glow, faded },
         this.palette
       )
     )
@@ -420,7 +424,9 @@ export class Tank {
       ? this.options.notes[agent.state === 'waiting' ? 'waiting' : 'blocked']
       : faded
         ? this.options.notes.failure
-        : null
+        : agent.helper
+          ? this.options.notes.helper
+          : null
     // Orcas in the distance carry no tag: they are out of the way on purpose.
     actor.tag =
       this.options.showNames && behavior.zone !== 'back'
@@ -661,7 +667,7 @@ export class Tank {
   private moodOf(actor: Actor): Mood {
     const { pose, intensity, bubble } = actor.behavior
     if (pose === 'hunt') {
-      return intensity >= 1 ? 'eager' : 'working'
+      return actor.agent.helper ? 'helping' : intensity >= 1 ? 'eager' : 'working'
     }
     if (pose === 'nudge') {
       return intensity >= 1 ? 'impatient' : 'asking'
@@ -889,7 +895,8 @@ export class Tank {
         // Nothing to do but swim out.
       } else if (behavior.pose === 'hunt') {
         // A slow figure of eight around its school.
-        const pace = 0.35 + behavior.intensity * 0.3
+        // A helper is always in a hurry.
+        const pace = (0.35 + behavior.intensity * 0.3) * (actor.agent.helper ? 1.7 : 1)
         const reach = Math.min(this.width * 0.26, this.width / 2 - length * 0.55)
         const swing = t * pace + actor.phase
         // Hunters keep clear of the glass: that strip belongs to an orca that needs you.

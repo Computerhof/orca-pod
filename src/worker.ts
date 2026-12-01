@@ -17,6 +17,8 @@ import './protocol'
 const STATUS_BAR_ITEM = 'pod'
 const LANG_KEY = 'lang'
 const LISTINGS_AT_ONCE = 4
+/** How Orca names the pane of a session it runs by itself (seen with Orca 1.4.284). */
+const HELPER_PANE = 'structured-agent-session-'
 
 /** Tests shorten these; nothing else writes them. */
 export const TIMING = {
@@ -108,11 +110,16 @@ export default async function activate(orca: OrcaWorkerApi): Promise<void> {
     const { agents } = (await orca.host.call('agents.list', { workspaceId })) as {
       agents: ListedAgent[]
     }
-    return agents.map((listed, index) => {
-      // A pane Orca lists without a terminal id still needs a key that is stable per listing.
-      const key = agentKey({ terminalId: listed.terminalId }) ?? `l:${workspaceId}:${index}`
+    // A helper that has finished leaves the pod: it was only ever there to do its job.
+    const present = agents.filter((listed) => listed.terminalId || listed.state !== 'done')
+    return present.map((listed, index) => {
+      // An agent without a terminal still needs a key that is stable from listing to listing.
+      const key =
+        agentKey({ terminalId: listed.terminalId }) ??
+        `h:${workspaceId}:${listed.sessionId ?? index}`
       const before = pod.agents[key]
       return {
+        ...(listed.terminalId ? {} : { helper: true }),
         key,
         workspaceId,
         workspaceName: workspaceNames.get(workspaceId) ?? null,
@@ -139,7 +146,15 @@ export default async function activate(orca: OrcaWorkerApi): Promise<void> {
       workspaceNames.set(workspace.id, workspace.name)
     }
     // A workspace without terminals has no agents: skip its listing when Orca tells us.
-    const candidates = workspaces.filter((w) => !w.status || w.status.terminalCount > 0)
+    // A helper (a session without a terminal) only shows while it works, and then its
+    // workspace says so.
+    const candidates = workspaces.filter(
+      (w) =>
+        !w.status ||
+        w.status.terminalCount > 0 ||
+        w.status.state === 'working' ||
+        w.status.state === 'permission'
+    )
     const agents: Agent[] = []
     for (let i = 0; i < candidates.length; i += LISTINGS_AT_ONCE) {
       const batch = candidates.slice(i, i + LISTINGS_AT_ONCE)
@@ -231,12 +246,27 @@ export default async function activate(orca: OrcaWorkerApi): Promise<void> {
 
   // --- Orca's events
 
+  /** The last state heard per helper pane, so that only a change costs a listing. */
+  const helperStates = new Map<string, string>()
+
   function onStatus(payload: PluginEvents['agent.status.changed']): void {
+    const workspaceId = payload.workspaceListId ?? payload.workspaceId
+    // A session Orca runs by itself has no terminal, and its event cannot be matched to what a
+    // listing calls it: a change of state asks for a listing instead.
+    if (!payload.terminalId && payload.paneKey?.startsWith(HELPER_PANE)) {
+      if (helperStates.get(payload.paneKey) !== payload.state) {
+        helperStates.set(payload.paneKey, payload.state)
+        if (payload.state === 'done') {
+          helperStates.delete(payload.paneKey)
+        }
+        want(workspaceId ?? 'all')
+      }
+      return
+    }
     const key = agentKey(payload)
     if (!key) {
       return
     }
-    const workspaceId = payload.workspaceListId ?? payload.workspaceId
     const known = pod.agents[key]
     // `state` covers the pane with its subagents; `mainAgent` may already be further (done
     // while a subagent still works). Its clock and outcome only count when the two agree.
@@ -371,8 +401,22 @@ export default async function activate(orca: OrcaWorkerApi): Promise<void> {
   orca.panels.handle('pod.focus', async (input) => {
     const terminalId = input.key.startsWith('t:') ? input.key.slice(2) : ''
     // `terminal.focus` arrived with host API 1.7; the made-up pod has no terminals.
-    if (!terminalId || demo || orca.api.minor < 7) {
+    if (demo || orca.api.minor < 7) {
       return { focused: false }
+    }
+    if (!terminalId) {
+      // A helper has no terminal to focus: show its workspace.
+      const workspaceId = pod.agents[input.key]?.workspaceId
+      if (!workspaceId) {
+        return { focused: false }
+      }
+      try {
+        await orca.host.call('workspace.open', { workspaceId })
+        return { focused: true }
+      } catch (error) {
+        orca.log(`open ${workspaceId}: ${String(error)}`)
+        return { focused: false }
+      }
     }
     try {
       return await orca.host.call('terminal.focus', { terminalId })

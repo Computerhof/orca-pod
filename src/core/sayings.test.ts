@@ -2,7 +2,7 @@ import { assert, test } from 'orca/testing'
 import { MAX_SAYING, sayingFor, sayingsOf, type Mood } from './sayings'
 
 const MOODS: Mood[] = [
-  'working', 'eager', 'asking', 'impatient', 'finished', 'dozing', 'failed', 'cheer', 'ouch', 'boat', 'seal', 'jelly'
+  'working', 'eager', 'asking', 'impatient', 'finished', 'dozing', 'failed', 'cheer', 'ouch', 'boat', 'seal', 'jelly', 'helping'
 ]
 
 test('every mood has lines in both languages, short enough for a thought bubble', () => {

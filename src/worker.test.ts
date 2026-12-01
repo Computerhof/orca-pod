@@ -169,7 +169,7 @@ test('a removed workspace takes its orcas out of the pod', async () => {
 test('the demo setting swaps in the made-up pod', async () => {
   const worker = await mountWorker(main, { host: host({ settings: { demo: true } }), events: EVENTS })
   const pod = (await worker.request('pod.get', {})) as PodSnapshot
-  assert.equal(pod.agents.length, 10)
+  assert.equal(pod.agents.length, 11)
   assert.ok(pod.agents.every((agent) => agent.key.startsWith('demo:')))
   await settle()
   await worker.deactivate()
@@ -309,6 +309,54 @@ test('a clicked orca takes you to its terminal, a made-up one nowhere', async ()
   assert.deepEqual(mock.callsOf('terminal.focus'), [{ terminalId: 't1' }])
   assert.deepEqual(await worker.request('pod.focus', { key: 'demo:1' }), { focused: false })
   assert.equal(mock.callsOf('terminal.focus').length, 1)
+  assert.deepEqual(worker.refusals, [])
+  await settle()
+  await worker.deactivate()
+})
+
+test('a helper without a terminal is in the pod while it works, and gone when it is done', async () => {
+  const workspace = (terminalCount: number, state: string) => ({
+    workspaces: [
+      {
+        id: 'bot',
+        kind: 'folder',
+        name: 'triage',
+        path: '/triage',
+        branch: null,
+        hostId: 'local',
+        status: { state, unread: false, terminalCount, lastActivityAt: null }
+      }
+    ],
+    truncated: false
+  })
+  const mock = host({
+    agents: [{ terminalId: null, title: null, agent: 'claude', state: 'working', stateStartedAt: 10 }]
+  })
+  mock.respond('workspace.list', workspace(0, 'working'))
+  const worker = await mountWorker(main, { host: mock, events: EVENTS })
+  let pod = (await worker.request('pod.get', {})) as PodSnapshot
+  assert.equal(pod.agents.length, 1)
+  assert.equal(pod.agents[0]?.helper, true)
+  assert.equal(pod.agents[0]?.workspaceName, 'triage')
+  await settle()
+
+  // It finishes: Orca says so with an event that names no terminal, and the listing drops it.
+  mock.respond('agents.list', {
+    agents: [{ terminalId: null, title: null, agent: 'claude', state: 'done', stateStartedAt: 20 }]
+  })
+  const listings = mock.callsOf('agents.list').length
+  const event = {
+    workspaceId: 'bot',
+    workspaceListId: 'bot',
+    paneKey: 'structured-agent-session-1',
+    state: 'done' as const,
+    receivedAt: 30
+  }
+  await worker.emit('agent.status.changed', event)
+  await settle()
+  pod = (await worker.request('pod.get', {})) as PodSnapshot
+  assert.equal(pod.agents.length, 0)
+  assert.equal(mock.callsOf('agents.list').length > listings, true)
   assert.deepEqual(worker.refusals, [])
   await settle()
   await worker.deactivate()

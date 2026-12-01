@@ -101,6 +101,13 @@
         "description": "Orcas think out loud now and then, and a boat, a seal or a jellyfish drops by.",
         "type": "boolean",
         "default": true
+      },
+      {
+        "key": "cleaner",
+        "title": "Cleaner fish",
+        "description": "A small fish that points out agents that wait for you, may hang or finished long ago.",
+        "type": "boolean",
+        "default": true
       }
     ]
   }

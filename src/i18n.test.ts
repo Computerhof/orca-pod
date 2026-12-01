@@ -2,6 +2,8 @@ import { assert, test } from 'orca/testing'
 import type { Agent, Summary } from './core/types'
 import {
   cardOf,
+  cleanerCard,
+  findingText,
   langOf,
   nameOf,
   since,
@@ -57,6 +59,8 @@ test('time in a state reads in minutes, then hours', () => {
   assert.equal(since(0, 30_000), '<1 m')
   assert.equal(since(0, 8 * 60_000), '8 m')
   assert.equal(since(0, 125 * 60_000), '2 h')
+  assert.equal(since(0, 47 * 3_600_000), '47 h')
+  assert.equal(since(0, 75 * 3_600_000), '3 d')
   assert.equal(since(100, 0), '<1 m')
 })
 
@@ -88,4 +92,19 @@ test('the card over an orca says who, where, how and how to get there', () => {
     cardOf({ ...agent, title: null, state: 'waiting', helper: true }, 0, 'en'),
     'shop\nClaude · asks you · helper · <1 m\nClick: go to the agent'
   )
+})
+
+test('the cleaner fish says what it found in a sentence', () => {
+  const who = { title: 'api-tests', workspaceName: 'shop' }
+  const finding = { id: 'x', kind: 'forgotten' as const, key: 't:1', since: 0 }
+  assert.equal(
+    findingText(finding, who, 2 * 3_600_000, 'de'),
+    'api-tests wartet seit 2 h auf dich'
+  )
+  assert.equal(
+    findingText({ ...finding, kind: 'stale' }, undefined, 72 * 3_600_000, 'en'),
+    'Orca finished 3 d ago and is still open'
+  )
+  assert.equal(cleanerCard(0, 'de'), 'Putzerfisch\nAlles sauber.')
+  assert.equal(cleanerCard(2, 'en'), 'Cleaner fish\n2 notes')
 })

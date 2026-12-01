@@ -15,6 +15,7 @@ import { MOVE_SECONDS, movePose, tailWave, type MoveKind, type MovePose } from '
 import {
   boatSprite,
   bubbleSprite,
+  cleanerSprite,
   crabSprite,
   dozeSprite,
   fishSprite,
@@ -118,6 +119,10 @@ export type TankOptions = {
 
 const CALF = 0.62
 
+/** The cleaner fish as the view wants it: beside the orca `key` when it found something there,
+ *  on its rounds near the seabed otherwise. */
+export type CleanerState = { key: string | null; count: number; card: string }
+
 function clamp(value: number, low: number, high: number): number {
   return Math.min(high, Math.max(low, value))
 }
@@ -156,6 +161,10 @@ export class Tank {
   private frames = 0
   /** Set by the view: someone asked to go to this agent. */
   onOpen: (key: string) => void = () => undefined
+  /** Set by the view: someone clicked the cleaner fish. */
+  onCleaner: () => void = () => undefined
+  private cleaner: (CleanerState & { x: number; y: number; facing: 1 | -1; placed: boolean }) | null =
+    null
   /** Set by the view: the words the pointer shows over an orca. */
   card: (agent: Agent) => string = () => ''
   private failed: string | null = null
@@ -200,6 +209,36 @@ export class Tank {
   setVisible(visible: boolean): void {
     this.visible = visible
     this.wake()
+  }
+
+  /** Shows the cleaner fish, or takes it out with null. */
+  setCleaner(state: CleanerState | null): void {
+    const before = this.cleaner
+    this.cleaner = state
+      ? { x: 0, y: 0, facing: 1, placed: false, ...before, ...state }
+      : null
+    this.wake()
+  }
+
+  /** Where the cleaner fish wants to be right now. */
+  private cleanerSpot(): Point {
+    const actor = this.cleaner?.key ? this.actors.get(this.cleaner.key) : undefined
+    if (actor && !actor.leaving) {
+      const size = actor.behavior.zone === 'back' ? BACK_SCALE : 1
+      return {
+        x: clamp(actor.x + this.length * 0.34 * size, 20, this.width - 20),
+        y: actor.y - this.length * 0.24 * size + Math.sin(this.time * 1.3) * 3
+      }
+    }
+    return {
+      x: this.width * (0.5 + 0.34 * Math.sin(this.time * 0.06 + 3)),
+      y: this.height * 0.87 + Math.sin(this.time * 0.5) * 5
+    }
+  }
+
+  private overCleaner(x: number, y: number): boolean {
+    const fish = this.cleaner
+    return fish !== null && Math.hypot(fish.x - x, fish.y - y) < 20
   }
 
   describe(text: string): void {
@@ -823,11 +862,12 @@ export class Tank {
   /** The pointer over an orca: a hand, and a card with what the tank knows about it. The card
    *  is the browser's own tooltip, so it costs no frame. */
   private hover(x: number, y: number): void {
-    const actor = x < 0 ? null : this.hit(x, y)
-    const card = actor ? this.card(actor.agent) : ''
+    const fish = x >= 0 && this.overCleaner(x, y)
+    const actor = x < 0 || fish ? null : this.hit(x, y)
+    const card = fish ? this.cleaner!.card : actor ? this.card(actor.agent) : ''
     if (this.canvas.title !== card) {
       this.canvas.title = card
-      this.canvas.style.cursor = actor ? 'pointer' : ''
+      this.canvas.style.cursor = card ? 'pointer' : ''
     }
   }
 
@@ -842,6 +882,10 @@ export class Tank {
   /** A click on an orca that needs you goes to its agent; on any other it sets it off: the
    *  tank is a toy. */
   private poke(x: number, y: number): void {
+    if (this.overCleaner(x, y)) {
+      this.onCleaner()
+      return
+    }
     const nearest = this.hit(x, y)
     if (!nearest) {
       return
@@ -1182,7 +1226,36 @@ export class Tank {
     const waterline = this.height * WATERLINE
     const length = this.length
 
-    // The crab goes about its business on the seabed.
+    // The cleaner fish: on its rounds, or beside the orca it has something to say about.
+    const cleaner = this.cleaner
+    if (cleaner && this.actors.size > 0) {
+      const spot = this.cleanerSpot()
+      if (!cleaner.placed || !moving) {
+        cleaner.x = spot.x
+        cleaner.y = spot.y
+        cleaner.placed = true
+      } else {
+        const dx = spot.x - cleaner.x
+        // A frame is the clock here: the fish is slow enough for the ambient rate.
+        cleaner.x += dx * 0.06
+        cleaner.y += (spot.y - cleaner.y) * 0.06
+        if (Math.abs(dx) > 3) {
+          cleaner.facing = dx > 0 ? 1 : -1
+        }
+      }
+      const count = cleaner.count
+      const sprite = this.cached(`c|${count}`, () =>
+        cleanerSprite(this.ratio, count, this.options.font)
+      )
+      ctx.drawImage(
+        sprite.image,
+        cleaner.x - sprite.width / 2,
+        cleaner.y - sprite.height * 0.7,
+        sprite.width,
+        sprite.height
+      )
+    }
+
     this.crab ??= crabSprite(this.ratio)
     ctx.drawImage(
       this.crab.image,

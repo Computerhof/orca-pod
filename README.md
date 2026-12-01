@@ -26,6 +26,7 @@ seal on an ice floe, a jellyfish. Orcas that finished long ago drift small in th
 | Show name tags | A tag with the agent's name under each orca |
 | Motion | Full, Calm or Off |
 | Thoughts and guests | Thought bubbles and the odd visitor; switch off for a quieter tank |
+| Cleaner fish | The small fish that points out what needs tidying; switch off to send it away |
 | Notify me | A desktop notification when an agent needs you (off by default) |
 | Demo pod | Made-up orcas instead of your real agents |
 
@@ -33,6 +34,20 @@ seal on an ice floe, a jellyfish. Orcas that finished long ago drift small in th
 
 Agents of one workspace are a family and keep loosely together: side by side when they rest,
 on the same side of the tank when they hunt.
+
+## The cleaner fish
+
+A small blue fish looks after the pod. Most of the time it does its rounds near the seabed.
+When it finds something it swims to that orca and carries an amber mark with a number:
+
+| It finds | When |
+|---|---|
+| An agent that waits for you | A question open for more than an hour |
+| An agent that may hang | Working for more than three hours without a change of state |
+| An agent left lying around | Finished more than a day ago, its terminal still open |
+
+Click the fish for the list. "Go" takes you to the agent, "Done" waves the note away until
+that agent changes state. The fish only points; it never closes, restarts or starts anything.
 
 ## Helpers
 

@@ -1,10 +1,11 @@
 // The Pod view, shared by the sidebar panel and the editor tab: the tank, one line that says
 // in words what the tank shows, and the vendor legend. It asks the plugin's worker for the pod
 // and follows what the worker posts. A hidden view neither draws nor ticks.
+import { inspect, type Finding } from './core/cleaner'
 import type { PodSnapshot } from './core/types'
 import { vendorsOf } from './core/vendor'
 import { sayingsOf } from './core/sayings'
-import { cardOf, langOf, summaryParts, text, type Lang } from './i18n'
+import { cardOf, cleanerCard, findingText, langOf, summaryParts, text, type Lang } from './i18n'
 import './protocol'
 import type { Motion } from './render/layout'
 import { Tank, type TankOptions } from './render/tank'
@@ -30,6 +31,16 @@ const STYLE = `
   .legend span { display: inline-flex; align-items: center; gap: 6px; }
   .dot { width: 8px; height: 8px; border-radius: 50%; }
   .error { padding: 12px; }
+  .care { position: absolute; left: 8px; right: 8px; bottom: 8px; max-height: 60%;
+    overflow: auto; padding: 8px 10px; border: 1px solid var(--orca-border);
+    border-radius: var(--orca-radius, 8px); background: var(--orca-background);
+    display: flex; flex-direction: column; gap: 6px; font-size: 12px; }
+  .care[hidden] { display: none; }
+  .care-row { display: flex; align-items: center; gap: 6px; }
+  .care-row > span, .care-row > b { flex: 1; }
+  .care button { font: inherit; color: inherit; background: transparent; cursor: pointer;
+    border: 1px solid var(--orca-border); border-radius: 6px; padding: 2px 8px; }
+  .care button:hover { background: var(--orca-border); }
 `
 
 function el<K extends keyof HTMLElementTagNameMap>(
@@ -54,13 +65,17 @@ function motionOf(value: unknown): Motion {
   return value === 'calm' || value === 'off' ? value : 'full'
 }
 
+/** Where the findings a person waved away are kept, for every view of the plugin. */
+const DONE_KEY = 'cleaner.done'
+
 /** How long a view waits before it asks a silent worker again. */
 const RETRY_MS = 30_000
 
-async function readOptions(lang: Lang): Promise<TankOptions> {
+async function readOptions(lang: Lang): Promise<TankOptions & { cleaner: boolean }> {
   const settings = await orca.settings.get().catch(() => ({}) as Record<string, unknown>)
   const t = text(lang)
   return {
+    cleaner: settings.cleaner !== false,
     motion: motionOf(settings.motion),
     showNames: settings.showNames !== false,
     chatter: settings.chatter !== false,
@@ -89,13 +104,99 @@ export async function startPod(root: HTMLElement): Promise<void> {
   view.append(head, tankHost, line, legend)
   root.replaceChildren(view)
 
-  const tank = new Tank(tankHost, currentScheme(), await readOptions(lang))
-  tankHost.append(empty)
+  let options = await readOptions(lang)
+  const tank = new Tank(tankHost, currentScheme(), options)
+  const care = el('div', 'care')
+  care.hidden = true
+  tankHost.append(empty, care)
   tank.onOpen = (key) => {
     void orca.plugin.request('pod.focus', { key }).catch(() => undefined)
   }
   tank.card = (agent) => cardOf(agent, Date.now(), lang)
   let pod: PodSnapshot | null = null
+
+  // The cleaner fish: what it found, and what a person waved away.
+  let done = new Set<string>()
+  let findings: Finding[] = []
+  void orca.storage
+    .get(DONE_KEY)
+    .then((stored) => {
+      if (Array.isArray(stored)) {
+        done = new Set(stored.filter((id): id is string => typeof id === 'string'))
+        show()
+      }
+    })
+    .catch(() => undefined)
+
+  function button(label: string, act: () => void): HTMLButtonElement {
+    const node = el('button', undefined, label)
+    node.type = 'button'
+    node.addEventListener('click', act)
+    return node
+  }
+
+  function go(key: string): void {
+    void orca.plugin.request('pod.focus', { key }).catch(() => undefined)
+  }
+
+  function wave(id: string): void {
+    done.add(id)
+    // Keep only what is still a finding, so the list cannot grow for ever.
+    const live = new Set(inspect(pod?.agents ?? [], Date.now()).map((finding) => finding.id))
+    done = new Set([...done].filter((kept) => live.has(kept)))
+    void orca.storage.set(DONE_KEY, [...done]).catch(() => undefined)
+    show()
+  }
+
+  /** The list the fish opens: one row per finding, a way there and a way to wave it off. */
+  function list(): void {
+    const now = Date.now()
+    const head = el('div', 'care-row')
+    head.append(
+      el('b', undefined, t.cleaner.name),
+      button(t.cleaner.close, () => {
+        care.hidden = true
+      })
+    )
+    care.replaceChildren(head)
+    if (findings.length === 0) {
+      care.append(el('div', 'muted', t.cleaner.clean))
+    }
+    for (const finding of findings) {
+      const agent = pod?.agents.find((candidate) => candidate.key === finding.key)
+      const row = el('div', 'care-row')
+      row.append(
+        el('span', undefined, findingText(finding, agent, now, lang)),
+        button(t.cleaner.go, () => go(finding.key)),
+        button(t.cleaner.done, () => wave(finding.id))
+      )
+      care.append(row)
+    }
+  }
+
+  function tend(): void {
+    if (!options.cleaner || !pod) {
+      findings = []
+      care.hidden = true
+      tank.setCleaner(null)
+      return
+    }
+    findings = inspect(pod.agents, Date.now(), done)
+    tank.setCleaner({
+      key: findings[0]?.key ?? null,
+      count: findings.length,
+      card: cleanerCard(findings.length, lang)
+    })
+    if (!care.hidden) {
+      list()
+    }
+  }
+  tank.onCleaner = () => {
+    care.hidden = !care.hidden
+    if (!care.hidden) {
+      list()
+    }
+  }
 
   /** The words around the tank change only when the pod does, so they are plain DOM. */
   function show(): void {
@@ -103,6 +204,7 @@ export async function startPod(root: HTMLElement): Promise<void> {
       return
     }
     tank.setAgents(pod.agents, Date.now())
+    tend()
     empty.hidden = pod.agents.length > 0
     workspaces.textContent = pod.summary.workspaces > 0 ? t.workspaces(pod.summary.workspaces) : ''
     const parts = summaryParts(pod.summary, lang)
@@ -160,7 +262,11 @@ export async function startPod(root: HTMLElement): Promise<void> {
   })
   orca.on('theme', ({ colorScheme }) => tank.setScheme(colorScheme))
   orca.settings.onDidChange(() => {
-    void readOptions(lang).then((options) => tank.setOptions(options))
+    void readOptions(lang).then((next) => {
+      options = next
+      tank.setOptions(next)
+      show()
+    })
   })
   document.addEventListener('visibilitychange', watch)
 

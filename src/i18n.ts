@@ -1,5 +1,6 @@
 // Every sentence the Pod says, in German and English. Pure: no Orca API, no DOM.
 import { needsYou } from './core/behavior'
+import type { Finding } from './core/cleaner'
 import type { Agent, Summary } from './core/types'
 import { vendorOf } from './core/vendor'
 
@@ -22,6 +23,17 @@ const TEXT = {
     workspaces: (n: number) => (n === 1 ? '1 Workspace' : `${n} Workspaces`),
     notify: (name: string) => `${name} braucht dich`,
     go: { click: 'Klick: zum Agenten', double: 'Doppelklick: zum Agenten' },
+    cleaner: {
+      name: 'Putzerfisch',
+      clean: 'Alles sauber.',
+      found: (n: number) => (n === 1 ? '1 Hinweis' : `${n} Hinweise`),
+      forgotten: (name: string, time: string) => `${name} wartet seit ${time} auf dich`,
+      stuck: (name: string, time: string) => `${name} jagt seit ${time} am Stück`,
+      stale: (name: string, time: string) => `${name} ist seit ${time} fertig und noch offen`,
+      go: 'Hin',
+      done: 'Erledigt',
+      close: 'Schließen'
+    },
     state: {
       working: 'jagt',
       blocked: 'braucht dich',
@@ -43,6 +55,17 @@ const TEXT = {
     workspaces: (n: number) => (n === 1 ? '1 workspace' : `${n} workspaces`),
     notify: (name: string) => `${name} needs you`,
     go: { click: 'Click: go to the agent', double: 'Double click: go to the agent' },
+    cleaner: {
+      name: 'Cleaner fish',
+      clean: 'All clean.',
+      found: (n: number) => (n === 1 ? '1 note' : `${n} notes`),
+      forgotten: (name: string, time: string) => `${name} has waited ${time} for you`,
+      stuck: (name: string, time: string) => `${name} has hunted ${time} without a break`,
+      stale: (name: string, time: string) => `${name} finished ${time} ago and is still open`,
+      go: 'Go',
+      done: 'Done',
+      close: 'Close'
+    },
     state: {
       working: 'hunting',
       blocked: 'needs you',
@@ -77,13 +100,34 @@ export function nameOf(agent: Pick<Agent, 'title' | 'workspaceName'>): string {
   return agent.title?.trim() || agent.workspaceName?.trim() || 'Orca'
 }
 
-/** "8 m", "2 h": how long the agent has been in its state. */
+/** "8 m", "2 h", "3 d": how long the agent has been in its state. */
 export function since(stateStartedAt: number, now: number): string {
   const minutes = Math.max(0, Math.floor((now - stateStartedAt) / 60_000))
   if (minutes < 1) {
     return '<1 m'
   }
-  return minutes < 60 ? `${minutes} m` : `${Math.floor(minutes / 60)} h`
+  if (minutes < 60) {
+    return `${minutes} m`
+  }
+  const hours = Math.floor(minutes / 60)
+  return hours < 48 ? `${hours} h` : `${Math.floor(hours / 24)} d`
+}
+
+/** One finding of the cleaner fish as a sentence. */
+export function findingText(
+  finding: Finding,
+  agent: Pick<Agent, 'title' | 'workspaceName'> | undefined,
+  now: number,
+  lang: Lang
+): string {
+  const name = agent ? nameOf(agent) : 'Orca'
+  return TEXT[lang].cleaner[finding.kind](name, since(finding.since, now))
+}
+
+/** What the pointer shows over the cleaner fish. */
+export function cleanerCard(count: number, lang: Lang): string {
+  const t = TEXT[lang].cleaner
+  return `${t.name}\n${count === 0 ? t.clean : t.found(count)}`
 }
 
 /** What the pointer shows over an orca: who it is, where it lives, how it is doing and for how

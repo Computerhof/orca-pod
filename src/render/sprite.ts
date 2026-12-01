@@ -162,6 +162,44 @@ export function fishSprite(ratio: number, palette: Palette): Sprite {
   return { image, width, height }
 }
 
+/** The cleaner fish, nose to the right: a slim blue wrasse with a dark stripe from nose to
+ *  tail. With `count` it carries an amber mark that says how much it found. */
+export function cleanerSprite(ratio: number, count: number, font: string): Sprite {
+  const width = 34
+  const height = 26
+  const [image, ctx] = canvas(width * ratio, height * ratio)
+  ctx.scale(ratio, ratio)
+  const body = new Path2D('M8,18 q10,-7 22,0 q-12,7 -22,0 z')
+  ctx.fillStyle = '#3aa7e8'
+  ctx.fill(body)
+  ctx.fill(new Path2D('M9,18 l-7,-5 v10 z'))
+  ctx.save()
+  ctx.clip(body)
+  ctx.fillStyle = '#f2d95c'
+  ctx.fillRect(22, 10, 10, 16)
+  ctx.fillStyle = '#10151d'
+  ctx.fillRect(2, 17, 30, 2.4)
+  ctx.restore()
+  ctx.fillStyle = '#10151d'
+  ctx.fillRect(2, 16.6, 8, 2.8)
+  ctx.fillStyle = '#ffffff'
+  ctx.beginPath()
+  ctx.arc(26, 16.2, 1.2, 0, Math.PI * 2)
+  ctx.fill()
+  if (count > 0) {
+    ctx.fillStyle = '#f2b84b'
+    ctx.beginPath()
+    ctx.arc(26, 7, 6.5, 0, Math.PI * 2)
+    ctx.fill()
+    ctx.fillStyle = '#1b1404'
+    ctx.font = `700 9px ${font}`
+    ctx.textAlign = 'center'
+    ctx.textBaseline = 'middle'
+    ctx.fillText(count > 9 ? '9+' : String(count), 26, 7.5)
+  }
+  return { image, width, height }
+}
+
 /** The speech bubble of an orca that needs you: "?" or, after a while, "?!". */
 export function bubbleSprite(text: string, ratio: number, palette: Palette, font: string): Sprite {
   const width = text.length > 1 ? 46 : 36

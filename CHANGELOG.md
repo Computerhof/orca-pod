@@ -8,6 +8,9 @@ All notable changes to this project are listed here. The format follows
 
 ### Added
 
+- The cleaner fish: it points out agents that have waited for you for over an hour, have
+  worked for over three hours without a change of state, or finished over a day ago. Click it
+  for the list, with a way to each agent. New setting "Cleaner fish" to send it away.
 - Families: the agents of one workspace keep together, side by side at rest and on one side
   of the tank when they hunt.
 - A card over an orca: rest the pointer on it and see its name, workspace, maker, state and how

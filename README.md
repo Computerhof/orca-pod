@@ -8,8 +8,8 @@ look for you when it needs you, breach when it finishes and sink to the floor wh
 They think out loud now and then, watch each other jump, and get the odd visitor: a boat, a
 seal on an ice floe, a jellyfish. Orcas that finished long ago drift small in the distance. The saddle patch shows who made the agent.
 
-> Status: early development (`0.1.0`, unreleased). The tank, the status bar and the data
-> pipeline work; polish and publishing are open.
+> Status: `0.1.0`, the first release. The tank, the status bar and the data pipeline work;
+> publishing in a catalog is open.
 
 ## Where the Pod shows up
 

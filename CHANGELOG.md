@@ -6,6 +6,8 @@ All notable changes to this project are listed here. The format follows
 
 ## [Unreleased]
 
+## [0.1.0] - 2026-12-01
+
 ### Added
 
 - Plugin skeleton: manifest with a sidebar panel, an editor tab for `.pod` files, a status bar

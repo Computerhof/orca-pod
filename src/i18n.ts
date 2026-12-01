@@ -1,5 +1,7 @@
 // Every sentence the Pod says, in German and English. Pure: no Orca API, no DOM.
+import { needsYou } from './core/behavior'
 import type { Agent, Summary } from './core/types'
+import { vendorOf } from './core/vendor'
 
 export type Lang = 'de' | 'en'
 
@@ -19,6 +21,7 @@ const TEXT = {
     ended: (n: number) => (n === 1 ? '1 ruht' : `${n} ruhen`),
     workspaces: (n: number) => (n === 1 ? '1 Workspace' : `${n} Workspaces`),
     notify: (name: string) => `${name} braucht dich`,
+    go: { click: 'Klick: zum Agenten', double: 'Doppelklick: zum Agenten' },
     state: {
       working: 'jagt',
       blocked: 'braucht dich',
@@ -39,6 +42,7 @@ const TEXT = {
     ended: (n: number) => `${n} resting`,
     workspaces: (n: number) => (n === 1 ? '1 workspace' : `${n} workspaces`),
     notify: (name: string) => `${name} needs you`,
+    go: { click: 'Click: go to the agent', double: 'Double click: go to the agent' },
     state: {
       working: 'hunting',
       blocked: 'needs you',
@@ -80,6 +84,26 @@ export function since(stateStartedAt: number, now: number): string {
     return '<1 m'
   }
   return minutes < 60 ? `${minutes} m` : `${Math.floor(minutes / 60)} h`
+}
+
+/** What the pointer shows over an orca: who it is, where it lives, how it is doing and for how
+ *  long, and how to get to its agent. Lines, top to bottom. */
+export function cardOf(agent: Agent, now: number, lang: Lang): string {
+  const t = TEXT[lang]
+  const name = nameOf(agent)
+  const workspace = agent.workspaceName?.trim()
+  const lines = [name]
+  if (workspace && workspace !== name) {
+    lines.push(workspace)
+  }
+  const facts = [vendorOf(agent.kind).label, t.state[stateTone(agent)]]
+  if (agent.helper) {
+    facts.push(t.state.helper)
+  }
+  facts.push(since(agent.stateStartedAt, now))
+  lines.push(facts.join(' · '))
+  lines.push(needsYou(agent) ? t.go.click : t.go.double)
+  return lines.join('\n')
 }
 
 /** A part of a line; `tone` lets a view colour it without parsing the sentence. */

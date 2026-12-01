@@ -6,6 +6,11 @@ All notable changes to this project are listed here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- A card over an orca: rest the pointer on it and see its name, workspace, maker, state and how
+  long it has been in it. The pointer turns into a hand over an orca.
+
 ## [0.2.0] - 2026-12-01
 
 ### Added

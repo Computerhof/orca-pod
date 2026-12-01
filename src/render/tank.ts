@@ -156,6 +156,8 @@ export class Tank {
   private frames = 0
   /** Set by the view: someone asked to go to this agent. */
   onOpen: (key: string) => void = () => undefined
+  /** Set by the view: the words the pointer shows over an orca. */
+  card: (agent: Agent) => string = () => ''
   private failed: string | null = null
   private visible = true
   private first = true
@@ -176,6 +178,8 @@ export class Tank {
     this.observer.observe(host)
     this.canvas.addEventListener('click', (event) => this.poke(event.offsetX, event.offsetY))
     this.canvas.addEventListener('dblclick', (event) => this.open(event.offsetX, event.offsetY))
+    this.canvas.addEventListener('mousemove', (event) => this.hover(event.offsetX, event.offsetY))
+    this.canvas.addEventListener('mouseleave', () => this.hover(-1, -1))
     this.resize()
   }
 
@@ -810,6 +814,17 @@ export class Tank {
       }
     }
     return nearest
+  }
+
+  /** The pointer over an orca: a hand, and a card with what the tank knows about it. The card
+   *  is the browser's own tooltip, so it costs no frame. */
+  private hover(x: number, y: number): void {
+    const actor = x < 0 ? null : this.hit(x, y)
+    const card = actor ? this.card(actor.agent) : ''
+    if (this.canvas.title !== card) {
+      this.canvas.title = card
+      this.canvas.style.cursor = actor ? 'pointer' : ''
+    }
   }
 
   /** A double click on any orca goes to its agent. */

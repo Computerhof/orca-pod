@@ -4,7 +4,7 @@
 import type { PodSnapshot } from './core/types'
 import { vendorsOf } from './core/vendor'
 import { sayingsOf } from './core/sayings'
-import { langOf, summaryParts, text, type Lang } from './i18n'
+import { cardOf, langOf, summaryParts, text, type Lang } from './i18n'
 import './protocol'
 import type { Motion } from './render/layout'
 import { Tank, type TankOptions } from './render/tank'
@@ -94,6 +94,7 @@ export async function startPod(root: HTMLElement): Promise<void> {
   tank.onOpen = (key) => {
     void orca.plugin.request('pod.focus', { key }).catch(() => undefined)
   }
+  tank.card = (agent) => cardOf(agent, Date.now(), lang)
   let pod: PodSnapshot | null = null
 
   /** The words around the tank change only when the pod does, so they are plain DOM. */

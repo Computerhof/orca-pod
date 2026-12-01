@@ -1,6 +1,15 @@
 import { assert, test } from 'orca/testing'
-import type { Summary } from './core/types'
-import { langOf, nameOf, since, stateTone, statusBarText, statusBarTone, summaryParts } from './i18n'
+import type { Agent, Summary } from './core/types'
+import {
+  cardOf,
+  langOf,
+  nameOf,
+  since,
+  stateTone,
+  statusBarText,
+  statusBarTone,
+  summaryParts
+} from './i18n'
 
 const none: Summary = {
   total: 0,
@@ -56,4 +65,27 @@ test('a finished agent reads by how it ended', () => {
   assert.equal(stateTone({ state: 'done', outcome: 'success' }), 'success')
   assert.equal(stateTone({ state: 'done', outcome: 'failure' }), 'failure')
   assert.equal(stateTone({ state: 'done', outcome: 'cancellation' }), 'ended')
+})
+
+test('the card over an orca says who, where, how and how to get there', () => {
+  const agent: Agent = {
+    key: 't:1',
+    workspaceId: 'w',
+    workspaceName: 'shop',
+    title: 'api-tests',
+    kind: 'claude',
+    state: 'working',
+    outcome: null,
+    stateStartedAt: 0,
+    sessionId: null
+  }
+  assert.equal(
+    cardOf(agent, 8 * 60_000, 'de'),
+    'api-tests\nshop\nClaude · jagt · 8 m\nDoppelklick: zum Agenten'
+  )
+  // No title: the workspace is the name and is not said twice. A question is one click away.
+  assert.equal(
+    cardOf({ ...agent, title: null, state: 'waiting', helper: true }, 0, 'en'),
+    'shop\nClaude · asks you · helper · <1 m\nClick: go to the agent'
+  )
 })

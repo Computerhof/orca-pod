@@ -44,6 +44,9 @@ while it has something to do and swims off when it is done.
 
 A helper has no terminal: going to it shows its workspace.
 
+Rest the pointer on an orca and a card says who it is: name, workspace, who made it, what it
+is doing and for how long.
+
 ## Access it asks for
 
 | Capability | Why |

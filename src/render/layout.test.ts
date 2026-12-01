@@ -58,3 +58,42 @@ test('orcas of one zone never share a depth', () => {
   const depths = [...homes(items, box, 150).values()].map((spot) => Math.round(spot.y))
   assert.equal(new Set(depths).size, 4)
 })
+
+test('a family keeps together: side by side at rest, on one side when hunting', () => {
+  const rest = [
+    { key: 'a', zone: 'surface' as const, family: 'shop' },
+    { key: 'b', zone: 'surface' as const, family: 'blog' },
+    { key: 'c', zone: 'surface' as const, family: 'shop' }
+  ]
+  const wide = { width: 900, height: 400 }
+  const row = homes(rest, wide, 100)
+  // The second shop orca lies next to the first, the blog orca after them.
+  assert.ok(row.get('a')!.x < row.get('c')!.x)
+  assert.ok(row.get('c')!.x < row.get('b')!.x)
+
+  const hunt = ['shop', 'blog', 'shop', 'blog'].map((family, index) => ({
+    key: String(index),
+    zone: 'mid' as const,
+    family
+  }))
+  const spots = homes(hunt, wide, 100)
+  const half = wide.width / 2
+  assert.ok(spots.get('0')!.x < half && spots.get('2')!.x < half)
+  assert.ok(spots.get('1')!.x > half && spots.get('3')!.x > half)
+  // Neighbours in depth too.
+  assert.ok(spots.get('2')!.y < spots.get('1')!.y)
+
+  // One family alone, or nobody with a family, still uses both sides.
+  const alone = homes(
+    hunt.map((item) => ({ ...item, family: 'shop' })),
+    wide,
+    100
+  )
+  assert.ok(alone.get('0')!.x < half && alone.get('1')!.x > half)
+  const loners = homes(
+    hunt.map(({ key, zone }) => ({ key, zone })),
+    wide,
+    100
+  )
+  assert.ok(loners.get('0')!.x < half && loners.get('1')!.x > half)
+})

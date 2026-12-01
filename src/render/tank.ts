@@ -348,7 +348,11 @@ export class Tank {
     const upFront = staying.filter((actor) => actor.behavior.zone !== 'back').length
     this.length = orcaLength({ width: this.width, height: this.height }, upFront)
     const spots = homes(
-      staying.map((actor) => ({ key: actor.agent.key, zone: actor.behavior.zone })),
+      staying.map((actor) => ({
+        key: actor.agent.key,
+        zone: actor.behavior.zone,
+        family: actor.agent.workspaceId
+      })),
       { width: this.width, height: this.height },
       this.length
     )

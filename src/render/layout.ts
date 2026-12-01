@@ -30,22 +30,41 @@ function spread(index: number): number {
   return (index * 0.618034) % 1
 }
 
+/** Orcas of one family next to each other, families in the order they first turn up; an orca
+ *  without a family is one of its own. Returns each orca with its family's number. */
+function byFamily(
+  items: readonly { key: string; family?: string | null }[]
+): { key: string; family: number }[] {
+  const numbers = new Map<string, number>()
+  return items
+    .map((item, index) => {
+      const name = item.family ?? `\0${item.key}`
+      if (!numbers.has(name)) {
+        numbers.set(name, numbers.size)
+      }
+      return { key: item.key, family: numbers.get(name)!, index }
+    })
+    .sort((a, b) => a.family - b.family || a.index - b.index)
+}
+
 /** A home spot for every orca: each zone is cut into lanes so no two share a depth (or, on the
- *  floor, a place to lie). The order of `items` decides the lanes, so pass a stable order. */
+ *  floor, a place to lie). Orcas of one `family` (a workspace) take neighbouring lanes, so a
+ *  family keeps loosely together. The order of `items` decides the rest, so pass a stable one. */
 export function homes(
-  items: readonly { key: string; zone: Zone }[],
+  items: readonly { key: string; zone: Zone; family?: string | null }[],
   box: Box,
   length: number
 ): Map<string, Point> {
   const result = new Map<string, Point>()
-  const byZone: Record<Zone, string[]> = { surface: [], mid: [], glass: [], floor: [], back: [] }
-  for (const item of items) {
-    byZone[item.zone].push(item.key)
-  }
-  for (const zone of Object.keys(byZone) as Zone[]) {
-    const keys = byZone[zone]
+  for (const zone of Object.keys(BANDS) as Zone[]) {
+    const members = byFamily(items.filter((item) => item.zone === zone))
+    const keys = members.map((member) => member.key)
+    // Hunters of several families: each family keeps to one side of the tank.
+    const families = new Set(members.map((member) => member.family)).size
+    const sided = families > 1 && families < members.length
     const [top, bottom] = BANDS[zone]
     keys.forEach((key, index) => {
+      const side = sided ? members[index]!.family : index
       const lane = (index + 0.5) / keys.length
       if (zone === 'surface') {
         // Resting orcas lie at the surface with the fin out of the water, side by side; when
@@ -74,7 +93,7 @@ export function homes(
         result.set(key, {
           // Neighbouring lanes take opposite sides, so a crowded zone overlaps as little as
           // it can; a small spread keeps each side from lining up like a parade.
-          x: box.width * ((index % 2 === 0 ? 0.26 : 0.66) + 0.1 * spread(index)),
+          x: box.width * ((side % 2 === 0 ? 0.26 : 0.66) + 0.1 * spread(index)),
           y: box.height * (top + (bottom - top) * lane)
         })
       }

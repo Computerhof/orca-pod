@@ -29,6 +29,11 @@ seal on an ice floe, a jellyfish. Orcas that finished long ago drift small in th
 | Notify me | A desktop notification when an agent needs you (off by default) |
 | Demo pod | Made-up orcas instead of your real agents |
 
+## Families
+
+Agents of one workspace are a family and keep loosely together: side by side when they rest,
+on the same side of the tank when they hunt.
+
 ## Helpers
 
 A session Orca runs by itself, without a terminal (a bot, a dispatched chat), is a helper: a

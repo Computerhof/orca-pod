@@ -8,6 +8,8 @@ All notable changes to this project are listed here. The format follows
 
 ### Added
 
+- Families: the agents of one workspace keep together, side by side at rest and on one side
+  of the tank when they hunt.
 - A card over an orca: rest the pointer on it and see its name, workspace, maker, state and how
   long it has been in it. The pointer turns into a hand over an orca.
 

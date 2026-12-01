@@ -19,6 +19,16 @@ seal on an ice floe, a jellyfish. Orcas that finished long ago drift small in th
 | Editor tab | The tank in landscape. Create one with **+ → Pod** (a `.pod` file is the tab's handle) |
 | Right sidebar | The same tank in portrait, next to your terminal |
 
+## Settings
+
+| Setting | What it does |
+|---|---|
+| Show name tags | A tag with the agent's name under each orca |
+| Motion | Full, Calm or Off |
+| Thoughts and guests | Thought bubbles and the odd visitor; switch off for a quieter tank |
+| Notify me | A desktop notification when an agent needs you (off by default) |
+| Demo pod | Made-up orcas instead of your real agents |
+
 ## Helpers
 
 A session Orca runs by itself, without a terminal (a bot, a dispatched chat), is a helper: a

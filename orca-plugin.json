@@ -94,6 +94,13 @@
         "description": "Show a desktop notification when an agent needs you.",
         "type": "boolean",
         "default": false
+      },
+      {
+        "key": "chatter",
+        "title": "Thoughts and guests",
+        "description": "Orcas think out loud now and then, and a boat, a seal or a jellyfish drops by.",
+        "type": "boolean",
+        "default": true
       }
     ]
   }

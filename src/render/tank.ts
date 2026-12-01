@@ -109,6 +109,8 @@ type Particle = { x: number; y: number; vx: number; vy: number; life: number; dr
 export type TankOptions = {
   motion: Motion
   showNames: boolean
+  /** Thought bubbles, remarks and guests. */
+  chatter: boolean
   notes: { waiting: string; blocked: string; failure: string; helper: string }
   sayings: Sayings
   font: string
@@ -857,10 +859,11 @@ export class Tank {
         this.start(pick, 'slap')
       }
     }
-    if (full && !still) {
+    if (full && !still && this.options.chatter) {
       this.happenings(step)
     } else {
       this.guest = null
+      this.remark = null
     }
     for (const [key, actor] of this.actors) {
       const { behavior } = actor

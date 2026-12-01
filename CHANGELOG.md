@@ -6,6 +6,14 @@ All notable changes to this project are listed here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- Setting "Thoughts and guests": switches thought bubbles, remarks and visitors off.
+
+### Fixed
+
+- The editor tab never took its document, which Orca reports as an editor that does not answer.
+
 ## [0.1.0] - 2026-12-01
 
 ### Added

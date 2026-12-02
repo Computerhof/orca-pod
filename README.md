@@ -28,6 +28,8 @@ seal on an ice floe, a jellyfish. Orcas that finished long ago drift small in th
 | Thoughts and guests | Thought bubbles and the odd visitor; switch off for a quieter tank |
 | Cleaner fish | The small fish that points out what needs tidying; switch off to send it away |
 | Cleaner fish: tidy-up agent | Which agent the fish starts when you ask it to tidy up |
+| Cleaner fish: tidy-up model | `auto`, `default` or a model id of that agent |
+| Cleaner fish: tidy-up workspace | Where the tidy-up agent runs; empty picks a folder workspace |
 | Notify me | A desktop notification when an agent needs you (off by default) |
 | Demo pod | Made-up orcas instead of your real agents |
 
@@ -52,11 +54,26 @@ When it finds something it swims to that orca and carries an amber mark with a n
 Click the fish for the list. "Go" takes you to the agent, "Done" waves the note away until
 that agent changes state (for the machine: until the next day).
 
-For the machine the fish offers a "Tidy-up bot": an agent (the setting "Cleaner fish: tidy-up
-agent", `claude` by default) started in the workspace you are in, asked to find out what uses
-the memory or the space and to propose what can go. It is told to delete or end nothing
-without your consent, and it shows up in the pod like any other orca. Nothing starts unless
-you click; the machine is measured only while a Pod view is open, at most every five minutes.
+For the machine the fish offers a "Tidy-up bot": an agent asked to find out what uses the
+memory or the space and to propose what can go. It is told to delete or end nothing without
+your consent. It starts in the background and shows up in the pod like any other orca; click
+it to go there. Nothing starts unless you click; the machine is measured only while a Pod view
+is open, at most every five minutes.
+
+Three settings say how the bot starts:
+
+- **Agent** (`claude` by default): any agent your Orca can start.
+- **Model** (`auto` by default): tidying up needs no flagship model. `auto` takes a mid-size
+  model where the agent's CLI has a stable name for one (Claude: `sonnet`) and the agent's own
+  default otherwise; `default` always takes the agent's default; anything else is passed on as
+  `--model <id>`, so use an id your agent knows.
+- **Workspace** (empty by default): the name of the workspace the bot runs in. Left empty it
+  takes a folder workspace if you have one, so it stays out of your projects, and the
+  workspace you are in otherwise.
+
+Orca's plugin interface starts agents without a model, so the Pod listens for agent launches
+(`agent.launch.before`) and adds `--model` to the one launch it just asked for. It leaves every
+other launch as it is.
 
 ## Helpers
 

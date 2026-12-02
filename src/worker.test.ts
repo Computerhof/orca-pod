@@ -373,8 +373,17 @@ test('the cleaner fish reports a machine short of disk and starts a tidy-up agen
   const mock = host()
   mock.respond('workspace.readContext', { workspaceId: 'w1', branch: 'main', displayName: 'shop', terminals: [] })
   mock.respond('agent.launch', { terminalId: 't9' })
-  mock.respond('terminal.focus', { focused: true })
   const worker = await mountWorker(main, { host: mock, events: EVENTS })
+  const launch1 = {
+    agent: 'claude',
+    workspaceId: 'w1',
+    workspaceKind: 'worktree' as const,
+    command: 'claude',
+    env: {}
+  }
+  // A launch that is not the fish's own passes untouched.
+  const foreign = await worker.hooks.fire('agent.launch.before', launch1)
+  assert.equal(foreign.kind === 'continue' && foreign.event.command, 'claude')
   const care = (await worker.request('pod.care', {})) as {
     findings: { kind: string; key: string | null; free?: number }[]
     canTidy: boolean
@@ -389,7 +398,9 @@ test('the cleaner fish reports a machine short of disk and starts a tidy-up agen
     const tidy = (await worker.request('pod.tidy', { kind: 'disk' })) as { started: boolean }
     assert.equal(tidy.started, true)
     const [launch] = mock.callsOf('agent.launch') as { workspaceId: string; agent: string; prompt: string }[]
+    // No folder workspace and none named: the focused one.
     assert.equal(launch?.workspaceId, 'w1')
+    assert.deepEqual(mock.callsOf('terminal.focus'), [])
     assert.equal(launch?.agent, 'claude')
     assert.ok(launch?.prompt.includes('4.0 GB'))
     assert.ok(/nothing without my explicit consent/.test(launch?.prompt ?? ''))

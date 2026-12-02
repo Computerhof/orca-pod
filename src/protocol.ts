@@ -37,9 +37,9 @@ declare module 'orca' {
     /** What the cleaner fish found, about the agents and the machine, before anything a person
      *  waved away is taken out. `canTidy`: the worker may start a tidy-up agent. */
     'pod.care': { input: Record<string, never>; output: { findings: Finding[]; canTidy: boolean } }
-    /** Someone asked the cleaner fish to tidy up: starts an agent in the focused workspace
-     *  that looks into what the machine is short of and proposes what to do. It is told to
-     *  delete or end nothing without asking. */
+    /** Someone asked the cleaner fish to tidy up: starts an agent, in the background, that
+     *  looks into what the machine is short of and proposes what to do. It is told to delete
+     *  or end nothing without asking. Where and with which model: see ./core/launch. */
     'pod.tidy': { input: { kind: 'memory' | 'disk' }; output: { started: boolean } }
     /** The last report a view sent and when, for `orca plugin dev request . pod.health`. */
     'pod.health': { input: Record<string, never>; output: { at: number; health: ViewHealth } | null }

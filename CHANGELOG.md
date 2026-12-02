@@ -14,6 +14,9 @@ All notable changes to this project are listed here. The format follows
 - The cleaner fish watches the machine too: short of memory or disk space, it says so and
   offers a tidy-up bot, an agent that looks into it and proposes what can go. New capability
   `agent:launch`, used only for that click; new setting "Cleaner fish: tidy-up agent".
+- The tidy-up bot starts with a mid-size model (Claude: `sonnet`) instead of your default, in
+  the background, and in a folder workspace rather than the project you are in. Settings for
+  the model and the workspace; a hook on `agent.launch.before` adds the model to that launch.
 - Families: the agents of one workspace keep together, side by side at rest and on one side
   of the tank when they hunt.
 - A card over an orca: rest the pointer on it and see its name, workspace, maker, state and how

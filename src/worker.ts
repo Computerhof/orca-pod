@@ -9,6 +9,7 @@ import type { OrcaWorkerApi, PluginEvents } from 'orca/worker'
 import { demoAgents } from './core/demo'
 import { needsYou } from './core/behavior'
 import { inspect, inspectSystem, type Finding } from './core/cleaner'
+import { modelFor, placeFor, withModel, type Place } from './core/launch'
 import { agentKey, emptyPod, reduce, snapshot } from './core/pod'
 import type { Agent, AgentState, PodSnapshot, PodState } from './core/types'
 import { langOf, nameOf, statusBarText, statusBarTone, text, tidyPrompt, type Lang } from './i18n'
@@ -57,6 +58,8 @@ export default async function activate(orca: OrcaWorkerApi): Promise<void> {
   let demo = (await orca.settings.get('demo')) === true
   let notify = (await orca.settings.get('notify')) === true
   const workspaceNames = new Map<string, string>()
+  /** Every workspace of the last full listing: where a tidy-up agent could run. */
+  let places: Place[] = []
   /** Terminal ids of each workspace as last reported while it had focus. */
   const terminalsSeen = new Map<string, string>()
   /** When each agent was last heard from; the cleaner fish reads it. */
@@ -155,6 +158,7 @@ export default async function activate(orca: OrcaWorkerApi): Promise<void> {
     for (const workspace of workspaces) {
       workspaceNames.set(workspace.id, workspace.name)
     }
+    places = workspaces.map(({ id, kind, name }) => ({ id, kind, name }))
     // A workspace without terminals has no agents: skip its listing when Orca tells us.
     // A helper (a session without a terminal) only shows while it works, and then its
     // workspace says so.
@@ -442,26 +446,52 @@ export default async function activate(orca: OrcaWorkerApi): Promise<void> {
   }))
 
   // The one thing the Pod does with `agent:launch`, and only when someone clicks for it.
+  // `agent.launch` takes no model, so the launch the fish is about to make is marked here and
+  // the hook below adds the model to that one command line. No other launch is touched.
+  let own: { workspaceId: string; agent: string; model: string | null; until: number } | null = null
+
+  orca.hooks.on('agent.launch.before', (event, next) => {
+    const mine = own
+    // The window is the fish's own `agent.launch` call, a moment long; the agent's name is
+    // enough to tell its launch, and ids differ between a listing and an event.
+    if (!mine || Date.now() > mine.until || event.agent !== mine.agent) {
+      return undefined
+    }
+    own = null
+    const command = withModel(event.command, mine.model)
+    orca.log(`tidy: launch ${command === event.command ? 'unchanged' : `with --model ${mine.model}`}`)
+    return next({ ...event, command })
+  })
+
   orca.panels.handle('pod.tidy', async (input) => {
     if (demo || !canLaunch) {
       return { started: false }
     }
     try {
       const context = await orca.host.call('workspace.readContext', {}).catch(() => null)
-      const workspaceId = context?.workspaceId ?? [...workspaceNames.keys()][0]
+      const workspaceId = placeFor(
+        places,
+        await orca.settings.get('cleanerWorkspace'),
+        context?.workspaceId ?? null
+      )
       if (!workspaceId) {
         return { started: false }
       }
-      const agent = String((await orca.settings.get('cleanerAgent')) || 'claude')
+      const agent = String((await orca.settings.get('cleanerAgent')) || 'claude').trim()
+      const model = modelFor(agent, await orca.settings.get('cleanerModel'))
       const finding = system.find((candidate) => candidate.kind === input.kind)
-      const { terminalId } = await orca.host.call('agent.launch', {
-        workspaceId,
-        agent,
-        prompt: tidyPrompt(input.kind, finding, lang)
-      })
-      if (orca.api.minor >= 7) {
-        void orca.host.call('terminal.focus', { terminalId }).catch(() => undefined)
+      own = { workspaceId, agent, model, until: Date.now() + 15_000 }
+      try {
+        // In the background: the new orca shows up in the pod, a click goes to it.
+        await orca.host.call('agent.launch', {
+          workspaceId,
+          agent,
+          prompt: tidyPrompt(input.kind, finding, lang)
+        })
+      } finally {
+        own = null
       }
+      orca.log(`tidy ${input.kind}: ${agent}${model ? ` (${model})` : ''} in ${workspaceNames.get(workspaceId) ?? workspaceId}`)
       return { started: true }
     } catch (error) {
       orca.log(`tidy ${input.kind}: ${String(error)}`)

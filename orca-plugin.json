@@ -56,6 +56,7 @@
       { "on": "workspace.created" },
       { "on": "workspace.removed" }
     ],
+    "hooks": [{ "event": "agent.launch.before" }],
     "statusBarItems": [
       {
         "id": "pod",
@@ -116,6 +117,20 @@
         "description": "The agent the cleaner fish starts when you ask it to tidy up (claude, codex, ...).",
         "type": "string",
         "default": "claude"
+      },
+      {
+        "key": "cleanerModel",
+        "title": "Cleaner fish: tidy-up model",
+        "description": "The model for the tidy-up agent. auto: a mid-size model where the agent has a stable name for one (Claude: sonnet), else the agent's default. default: always the agent's default. Or a model id of your agent.",
+        "type": "string",
+        "default": "auto"
+      },
+      {
+        "key": "cleanerWorkspace",
+        "title": "Cleaner fish: tidy-up workspace",
+        "description": "The name of the workspace the tidy-up agent runs in. Empty: a folder workspace if you have one, else the one you are in.",
+        "type": "string",
+        "default": ""
       }
     ]
   }

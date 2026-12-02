@@ -27,6 +27,7 @@ seal on an ice floe, a jellyfish. Orcas that finished long ago drift small in th
 | Motion | Full, Calm or Off |
 | Thoughts and guests | Thought bubbles and the odd visitor; switch off for a quieter tank |
 | Cleaner fish | The small fish that points out what needs tidying; switch off to send it away |
+| Cleaner fish: tidy-up agent | Which agent the fish starts when you ask it to tidy up |
 | Notify me | A desktop notification when an agent needs you (off by default) |
 | Demo pod | Made-up orcas instead of your real agents |
 
@@ -43,11 +44,19 @@ When it finds something it swims to that orca and carries an amber mark with a n
 | It finds | When |
 |---|---|
 | An agent that waits for you | A question open for more than an hour |
-| An agent that may hang | Working for more than three hours without a change of state |
+| An agent that may hang | Working, but no sign of life for 45 minutes |
 | An agent left lying around | Finished more than a day ago, its terminal still open |
+| A machine short of memory | Less than 8 % of the memory free |
+| A machine short of disk space | Less than 5 % or less than 10 GB free where your home folder is |
 
 Click the fish for the list. "Go" takes you to the agent, "Done" waves the note away until
-that agent changes state. The fish only points; it never closes, restarts or starts anything.
+that agent changes state (for the machine: until the next day).
+
+For the machine the fish offers a "Tidy-up bot": an agent (the setting "Cleaner fish: tidy-up
+agent", `claude` by default) started in the workspace you are in, asked to find out what uses
+the memory or the space and to propose what can go. It is told to delete or end nothing
+without your consent, and it shows up in the pod like any other orca. Nothing starts unless
+you click; the machine is measured only while a Pod view is open, at most every five minutes.
 
 ## Helpers
 
@@ -74,6 +83,7 @@ is doing and for how long.
 | `agent:read` | List agents and hear status changes |
 | `workspace:read` | List all workspaces and hear them open and close |
 | `workspace:write` | Only to focus the terminal of an orca you click; it opens, renames and runs nothing else |
+| `agent:launch` | Only when you click "Tidy-up bot" on the cleaner fish: it starts that one agent |
 | `storage:own` | Remember the status bar language |
 | `settings:own` | Its own settings |
 | `notifications:show` | Only for the optional "Notify me" setting, which is off by default |

@@ -1,5 +1,12 @@
 import { assert, test } from 'orca/testing'
-import { FORGOTTEN_AFTER, inspect, STALE_AFTER, STUCK_AFTER } from './cleaner'
+import {
+  FORGOTTEN_AFTER,
+  inspect,
+  inspectSystem,
+  pending,
+  STALE_AFTER,
+  STUCK_AFTER
+} from './cleaner'
 import type { Agent } from './types'
 
 function agent(key: string, patch: Partial<Agent>): Agent {
@@ -17,16 +24,18 @@ function agent(key: string, patch: Partial<Agent>): Agent {
   }
 }
 
+const GB = 1024 ** 3
+
 test('a pod where nothing lasted long has nothing to tidy', () => {
   const pod = [
     agent('a', { state: 'waiting' }),
     agent('b', {}),
     agent('c', { state: 'done', outcome: 'success' })
   ]
-  assert.deepEqual(inspect(pod, FORGOTTEN_AFTER - 1), [])
+  assert.deepEqual(inspect(pod, STUCK_AFTER - 1), [])
 })
 
-test('a long question, a long hunt and an old finish are found, the question first', () => {
+test('a long question, a silent hunter and an old finish are found, the question first', () => {
   const now = STALE_AFTER + 10
   const pod = [
     agent('old', { state: 'done', outcome: 'success', stateStartedAt: 5 }),
@@ -46,17 +55,56 @@ test('a long question, a long hunt and an old finish are found, the question fir
   assert.equal(found[2]?.since, 5)
 })
 
+test('a hunter that was heard from lately is not stuck, however long it has worked', () => {
+  const now = 10 * STUCK_AFTER
+  const pod = [agent('busy', {}), agent('silent', {}), agent('unknown', {})]
+  const seen = {
+    from: now - STUCK_AFTER + 1,
+    at: new Map([
+      ['busy', now - 1000],
+      ['silent', now - STUCK_AFTER]
+    ])
+  }
+  const found = inspect(pod, now, seen)
+  // `unknown` was never heard, but the worker has not listened long enough to say it hangs.
+  assert.deepEqual(
+    found.map((f) => f.key),
+    ['silent']
+  )
+  assert.equal(found[0]?.since, now - STUCK_AFTER)
+})
+
 test('a helper that finished is not something to tidy', () => {
   const pod = [agent('h', { state: 'done', helper: true })]
   assert.deepEqual(inspect(pod, STALE_AFTER * 2), [])
 })
 
+test('the machine is short when little memory or disk is left', () => {
+  const fine = { memFree: 8 * GB, memTotal: 32 * GB, diskFree: 200 * GB, diskTotal: 1000 * GB }
+  assert.deepEqual(inspectSystem(fine, 0), [])
+  const short = inspectSystem({ ...fine, memFree: 2 * GB, diskFree: 9 * GB }, 0)
+  assert.deepEqual(
+    short.map((f) => [f.kind, f.key, f.free]),
+    [
+      ['memory', null, 2 * GB],
+      ['disk', null, 9 * GB]
+    ]
+  )
+  // A small disk that is nearly full by share.
+  assert.equal(inspectSystem({ ...fine, diskFree: 40 * GB }, 0).length, 1)
+  // A probe that could not read a value says nothing about it.
+  assert.deepEqual(inspectSystem({ memFree: 0, memTotal: 0, diskFree: 0, diskTotal: 0 }, 0), [])
+})
+
 test('what was waved away stays away until the agent changes state', () => {
   const pod = [agent('a', { state: 'waiting' })]
-  const [finding] = inspect(pod, FORGOTTEN_AFTER)
-  assert.ok(finding)
-  assert.deepEqual(inspect(pod, FORGOTTEN_AFTER, new Set([finding.id])), [])
+  const found = inspect(pod, FORGOTTEN_AFTER)
+  assert.equal(found.length, 1)
+  assert.deepEqual(pending(found, new Set([found[0]!.id])), [])
   // It asks again later: a new question, a new finding.
-  const again = [agent('a', { state: 'waiting', stateStartedAt: 50 })]
-  assert.equal(inspect(again, FORGOTTEN_AFTER + 50, new Set([finding.id])).length, 1)
+  const again = inspect([agent('a', { state: 'waiting', stateStartedAt: 50 })], FORGOTTEN_AFTER + 50)
+  assert.equal(pending(again, new Set([found[0]!.id])).length, 1)
+  // The machine comes before the agents.
+  const mixed = pending([...found, ...inspectSystem({ memFree: 1, memTotal: 100, diskFree: 0, diskTotal: 0 }, 0)], new Set())
+  assert.equal(mixed[0]?.kind, 'memory')
 })

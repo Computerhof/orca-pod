@@ -8,9 +8,11 @@
 import type { OrcaWorkerApi, PluginEvents } from 'orca/worker'
 import { demoAgents } from './core/demo'
 import { needsYou } from './core/behavior'
+import { inspect, inspectSystem, type Finding } from './core/cleaner'
 import { agentKey, emptyPod, reduce, snapshot } from './core/pod'
 import type { Agent, AgentState, PodSnapshot, PodState } from './core/types'
-import { langOf, nameOf, statusBarText, statusBarTone, text, type Lang } from './i18n'
+import { langOf, nameOf, statusBarText, statusBarTone, text, tidyPrompt, type Lang } from './i18n'
+import { nodeProbe, type Probe } from './system'
 import type { ViewHealth } from './protocol'
 import './protocol'
 
@@ -32,8 +34,13 @@ export const TIMING = {
   watchMs: 90_000,
   /** A listing Orca refused is asked again after this long, then ever more rarely. */
   retryMs: 30_000,
-  retryMaxMs: 600_000
+  retryMaxMs: 600_000,
+  /** The machine is measured at most this often, and only when a view asks. */
+  systemMs: 300_000
 }
+
+/** Where the worker reads how the machine is doing; tests put their own here. */
+export const PROBE: { read: Probe } = { read: nodeProbe }
 
 type ListedAgent = {
   terminalId: string | null
@@ -52,6 +59,9 @@ export default async function activate(orca: OrcaWorkerApi): Promise<void> {
   const workspaceNames = new Map<string, string>()
   /** Terminal ids of each workspace as last reported while it had focus. */
   const terminalsSeen = new Map<string, string>()
+  /** When each agent was last heard from; the cleaner fish reads it. */
+  const startedAt = Date.now()
+  const heardAt = new Map<string, number>()
 
   // --- telling the views and the status bar, only when there is something new to tell
 
@@ -267,6 +277,7 @@ export default async function activate(orca: OrcaWorkerApi): Promise<void> {
     if (!key) {
       return
     }
+    heardAt.set(key, Date.now())
     const known = pod.agents[key]
     // `state` covers the pane with its subagents; `mainAgent` may already be further (done
     // while a subagent still works). Its clock and outcome only count when the two agree.
@@ -395,6 +406,67 @@ export default async function activate(orca: OrcaWorkerApi): Promise<void> {
       }
     }
     return { until: watched() }
+  })
+
+  // --- the cleaner fish: no timer of its own, the machine is only measured when a view asks
+
+  let system: Finding[] = []
+  let systemAt = 0
+
+  async function care(): Promise<Finding[]> {
+    const now = Date.now()
+    if (demo) {
+      return inspect(current().agents, now)
+    }
+    if (now - systemAt >= TIMING.systemMs) {
+      systemAt = now
+      try {
+        system = inspectSystem(await PROBE.read(), now)
+      } catch (error) {
+        system = []
+        orca.log(`system: ${String(error)}`)
+      }
+    }
+    for (const key of heardAt.keys()) {
+      if (!pod.agents[key]) {
+        heardAt.delete(key)
+      }
+    }
+    return [...system, ...inspect(Object.values(pod.agents), now, { from: startedAt, at: heardAt })]
+  }
+
+  const canLaunch = orca.grantedCapabilities.includes('agent:launch')
+  orca.panels.handle('pod.care', async () => ({
+    findings: await care(),
+    canTidy: canLaunch && !demo
+  }))
+
+  // The one thing the Pod does with `agent:launch`, and only when someone clicks for it.
+  orca.panels.handle('pod.tidy', async (input) => {
+    if (demo || !canLaunch) {
+      return { started: false }
+    }
+    try {
+      const context = await orca.host.call('workspace.readContext', {}).catch(() => null)
+      const workspaceId = context?.workspaceId ?? [...workspaceNames.keys()][0]
+      if (!workspaceId) {
+        return { started: false }
+      }
+      const agent = String((await orca.settings.get('cleanerAgent')) || 'claude')
+      const finding = system.find((candidate) => candidate.kind === input.kind)
+      const { terminalId } = await orca.host.call('agent.launch', {
+        workspaceId,
+        agent,
+        prompt: tidyPrompt(input.kind, finding, lang)
+      })
+      if (orca.api.minor >= 7) {
+        void orca.host.call('terminal.focus', { terminalId }).catch(() => undefined)
+      }
+      return { started: true }
+    } catch (error) {
+      orca.log(`tidy ${input.kind}: ${String(error)}`)
+      return { started: false }
+    }
   })
 
   // The one thing the Pod does with `workspace:write`: go to the terminal of a clicked orca.

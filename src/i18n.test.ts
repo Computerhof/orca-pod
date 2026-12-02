@@ -2,6 +2,7 @@ import { assert, test } from 'orca/testing'
 import type { Agent, Summary } from './core/types'
 import {
   cardOf,
+  bytes,
   cleanerCard,
   findingText,
   langOf,
@@ -105,6 +106,10 @@ test('the cleaner fish says what it found in a sentence', () => {
     findingText({ ...finding, kind: 'stale' }, undefined, 72 * 3_600_000, 'en'),
     'Orca finished 3 d ago and is still open'
   )
+  const GB = 1024 ** 3
+  const disk = { id: 'd', kind: 'disk' as const, key: null, since: 0, free: 7.4 * GB, total: 931 * GB }
+  assert.equal(findingText(disk, undefined, 0, 'de'), 'Platte fast voll: 7,4 GB von 931,0 GB frei')
+  assert.equal(bytes(2 * GB, 'en'), '2.0 GB')
   assert.equal(cleanerCard(0, 'de'), 'Putzerfisch\nAlles sauber.')
   assert.equal(cleanerCard(2, 'en'), 'Cleaner fish\n2 notes')
 })

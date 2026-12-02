@@ -28,7 +28,17 @@ const TEXT = {
       clean: 'Alles sauber.',
       found: (n: number) => (n === 1 ? '1 Hinweis' : `${n} Hinweise`),
       forgotten: (name: string, time: string) => `${name} wartet seit ${time} auf dich`,
-      stuck: (name: string, time: string) => `${name} jagt seit ${time} am Stück`,
+      stuck: (name: string, time: string) => `${name} jagt, aber seit ${time} ohne Lebenszeichen`,
+      memory: (free: string, total: string) => `Arbeitsspeicher knapp: ${free} von ${total} frei`,
+      disk: (free: string, total: string) => `Platte fast voll: ${free} von ${total} frei`,
+      tidy: 'Aufräum-Bot',
+      failed: 'Der Bot ließ sich nicht starten.',
+      prompt: {
+        memory: (free: string, total: string) =>
+          `Der Arbeitsspeicher dieses Rechners ist knapp: ${free} von ${total} frei. Finde heraus, welche Prozesse am meisten belegen und welche davon entbehrlich sind (vergessene Dev-Server, Build-Prozesse, verwaiste Node- oder Docker-Prozesse). Beende nichts ohne meine ausdrückliche Zustimmung: Lege mir zuerst eine Liste mit Belegung und Empfehlung vor.`,
+        disk: (free: string, total: string) =>
+          `Der Plattenplatz dieses Rechners ist knapp: ${free} von ${total} frei. Finde heraus, was am meisten Platz belegt und entbehrlich ist (alte Git-Worktrees, node_modules, Build-Ordner, Caches, temporäre Dateien, Docker-Images). Lösche nichts ohne meine ausdrückliche Zustimmung: Lege mir zuerst eine Liste mit Größe und Empfehlung vor.`
+      },
       stale: (name: string, time: string) => `${name} ist seit ${time} fertig und noch offen`,
       go: 'Hin',
       done: 'Erledigt',
@@ -60,7 +70,17 @@ const TEXT = {
       clean: 'All clean.',
       found: (n: number) => (n === 1 ? '1 note' : `${n} notes`),
       forgotten: (name: string, time: string) => `${name} has waited ${time} for you`,
-      stuck: (name: string, time: string) => `${name} has hunted ${time} without a break`,
+      stuck: (name: string, time: string) => `${name} hunts, but gave no sign of life for ${time}`,
+      memory: (free: string, total: string) => `Short of memory: ${free} of ${total} free`,
+      disk: (free: string, total: string) => `Disk nearly full: ${free} of ${total} free`,
+      tidy: 'Tidy-up bot',
+      failed: 'The bot could not be started.',
+      prompt: {
+        memory: (free: string, total: string) =>
+          `This machine is short of memory: ${free} of ${total} free. Find out which processes use the most and which of them can go (forgotten dev servers, build processes, orphaned Node or Docker processes). End nothing without my explicit consent: first show me a list with usage and a recommendation.`,
+        disk: (free: string, total: string) =>
+          `This machine is short of disk space: ${free} of ${total} free. Find out what uses the most space and can go (old Git worktrees, node_modules, build folders, caches, temporary files, Docker images). Delete nothing without my explicit consent: first show me a list with sizes and a recommendation.`
+      },
       stale: (name: string, time: string) => `${name} finished ${time} ago and is still open`,
       go: 'Go',
       done: 'Done',
@@ -120,8 +140,30 @@ export function findingText(
   now: number,
   lang: Lang
 ): string {
+  const t = TEXT[lang].cleaner
+  if (finding.kind === 'memory' || finding.kind === 'disk') {
+    return t[finding.kind](bytes(finding.free ?? 0, lang), bytes(finding.total ?? 0, lang))
+  }
   const name = agent ? nameOf(agent) : 'Orca'
-  return TEXT[lang].cleaner[finding.kind](name, since(finding.since, now))
+  return t[finding.kind](name, since(finding.since, now))
+}
+
+/** "7.4 GB", in German "7,4 GB". */
+export function bytes(amount: number, lang: Lang): string {
+  const value = (amount / 1024 ** 3).toFixed(1)
+  return `${lang === 'de' ? value.replace('.', ',') : value} GB`
+}
+
+/** What the tidy-up agent is asked to do. */
+export function tidyPrompt(
+  kind: 'memory' | 'disk',
+  finding: Pick<Finding, 'free' | 'total'> | undefined,
+  lang: Lang
+): string {
+  return TEXT[lang].cleaner.prompt[kind](
+    bytes(finding?.free ?? 0, lang),
+    bytes(finding?.total ?? 0, lang)
+  )
 }
 
 /** What the pointer shows over the cleaner fish. */

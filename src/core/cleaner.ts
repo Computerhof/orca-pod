@@ -1,61 +1,125 @@
-// The cleaner fish looks after the pod: it notices what a person would want tidied up and
-// offers to take them there. It never does anything by itself. Pure: no Orca API, no DOM.
+// The cleaner fish looks after the pod and the machine it runs on: it notices what a person
+// would want tidied up and offers a way to do it. It never does anything by itself.
+// Pure: no Orca API, no DOM.
 import { needsYou } from './behavior'
 import type { Agent } from './types'
 
-/** `forgotten`: an agent has been asking for a long time. `stuck`: one has been working for
- *  hours without ever changing state. `stale`: one finished long ago and is still open. */
-export type FindingKind = 'forgotten' | 'stuck' | 'stale'
+/** `forgotten`: an agent has been asking for a long time. `stuck`: one works but has given no
+ *  sign of life for a long time. `stale`: one finished long ago and is still open.
+ *  `memory`, `disk`: the machine is running short. */
+export type FindingKind = 'forgotten' | 'stuck' | 'stale' | 'memory' | 'disk'
 
 export type Finding = {
-  /** Stable while the agent stays in the state the finding is about: what "done" remembers. */
+  /** Stable while the finding is about the same thing: what "done" remembers. */
   id: string
   kind: FindingKind
-  /** The agent's key. */
-  key: string
-  /** Epoch milliseconds: since when. */
+  /** The agent's key; null when the finding is about the machine. */
+  key: string | null
+  /** Epoch milliseconds: since when. For the machine: when it was measured. */
   since: number
+  /** For the machine: bytes still free, and of how many. */
+  free?: number
+  total?: number
 }
 
-const HOUR = 3_600_000
+/** Free memory and disk space, in bytes. */
+export type SystemSample = { memFree: number; memTotal: number; diskFree: number; diskTotal: number }
+
+/** When the worker last heard from each agent. Before `from` it was not listening, so silence
+ *  older than that proves nothing. */
+export type Seen = { from: number; at: ReadonlyMap<string, number> }
+
+const MINUTE = 60_000
+const HOUR = 60 * MINUTE
+const DAY = 24 * HOUR
+const GB = 1024 ** 3
 export const FORGOTTEN_AFTER = HOUR
-export const STUCK_AFTER = 3 * HOUR
-export const STALE_AFTER = 24 * HOUR
+/** Orca repeats a working agent's status again and again; this long without is suspicious. */
+export const STUCK_AFTER = 45 * MINUTE
+export const STALE_AFTER = DAY
+/** Short of memory below this share of the total. */
+export const MEMORY_SHARE = 0.08
+/** Short of disk below this share of the total, or below this many bytes. */
+export const DISK_SHARE = 0.05
+export const DISK_BYTES = 10 * GB
 
-/** What matters most comes first: someone waiting for you, then a hunter that may hang, then
- *  what merely lies around. */
-const ORDER: readonly FindingKind[] = ['forgotten', 'stuck', 'stale']
+/** What matters most comes first: the machine, someone waiting for you, a hunter that may
+ *  hang, then what merely lies around. */
+const ORDER: readonly FindingKind[] = ['memory', 'disk', 'forgotten', 'stuck', 'stale']
 
-function kindOf(agent: Agent, now: number): FindingKind | null {
-  const elapsed = now - agent.stateStartedAt
+function about(agent: Agent, now: number, seen: Seen): Finding | null {
+  const found = (kind: FindingKind, since: number): Finding => ({
+    id: `${kind}:${agent.key}:${agent.stateStartedAt}`,
+    kind,
+    key: agent.key,
+    since
+  })
+  const started = agent.stateStartedAt
   if (needsYou(agent)) {
-    return elapsed >= FORGOTTEN_AFTER ? 'forgotten' : null
+    return now - started >= FORGOTTEN_AFTER ? found('forgotten', started) : null
   }
   if (agent.state === 'working') {
-    return elapsed >= STUCK_AFTER ? 'stuck' : null
+    const last = Math.max(started, seen.at.get(agent.key) ?? seen.from)
+    return now - last >= STUCK_AFTER ? found('stuck', last) : null
   }
   // A helper leaves by itself when it is done; there is nothing to tidy up.
-  return !agent.helper && elapsed >= STALE_AFTER ? 'stale' : null
+  return !agent.helper && now - started >= STALE_AFTER ? found('stale', started) : null
 }
 
-/** Every finding in the pod, the most pressing first and, within a kind, the oldest first.
- *  `done` holds the ids a person waved away. */
-export function inspect(
-  agents: readonly Agent[],
-  now: number,
-  done: ReadonlySet<string> = new Set()
-): Finding[] {
-  const findings: Finding[] = []
-  for (const agent of agents) {
-    const kind = kindOf(agent, now)
-    if (kind) {
-      const id = `${kind}:${agent.key}:${agent.stateStartedAt}`
-      if (!done.has(id)) {
-        findings.push({ id, kind, key: agent.key, since: agent.stateStartedAt })
-      }
-    }
-  }
+function sorted(findings: Finding[]): Finding[] {
   return findings.sort(
     (a, b) => ORDER.indexOf(a.kind) - ORDER.indexOf(b.kind) || a.since - b.since
   )
+}
+
+/** Every finding about the agents, the most pressing first and, within a kind, the oldest
+ *  first. Without `seen`, a working agent counts as heard from when its state began. */
+export function inspect(
+  agents: readonly Agent[],
+  now: number,
+  seen: Seen = { from: 0, at: new Map() }
+): Finding[] {
+  const findings: Finding[] = []
+  for (const agent of agents) {
+    const finding = about(agent, now, seen)
+    if (finding) {
+      findings.push(finding)
+    }
+  }
+  return sorted(findings)
+}
+
+/** What the machine is short of. Waving one away lasts for the day. */
+export function inspectSystem(sample: SystemSample, now: number): Finding[] {
+  const day = Math.floor(now / DAY)
+  const findings: Finding[] = []
+  if (sample.memTotal > 0 && sample.memFree < sample.memTotal * MEMORY_SHARE) {
+    findings.push({
+      id: `memory:${day}`,
+      kind: 'memory',
+      key: null,
+      since: now,
+      free: sample.memFree,
+      total: sample.memTotal
+    })
+  }
+  if (
+    sample.diskTotal > 0 &&
+    (sample.diskFree < sample.diskTotal * DISK_SHARE || sample.diskFree < DISK_BYTES)
+  ) {
+    findings.push({
+      id: `disk:${day}`,
+      kind: 'disk',
+      key: null,
+      since: now,
+      free: sample.diskFree,
+      total: sample.diskTotal
+    })
+  }
+  return findings
+}
+
+/** Everything the fish found, in order, without what a person waved away. */
+export function pending(findings: readonly Finding[], done: ReadonlySet<string>): Finding[] {
+  return sorted(findings.filter((finding) => !done.has(finding.id)))
 }

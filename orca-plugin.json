@@ -16,7 +16,8 @@
     { "kind": "workspace:write" },
     { "kind": "storage:own" },
     { "kind": "settings:own" },
-    { "kind": "notifications:show" }
+    { "kind": "notifications:show" },
+    { "kind": "agent:launch" }
   ],
   "contributes": {
     "panels": [
@@ -105,9 +106,16 @@
       {
         "key": "cleaner",
         "title": "Cleaner fish",
-        "description": "A small fish that points out agents that wait for you, may hang or finished long ago.",
+        "description": "A small fish that points out agents that wait for you, may hang or finished long ago, and a machine short of memory or disk space.",
         "type": "boolean",
         "default": true
+      },
+      {
+        "key": "cleanerAgent",
+        "title": "Cleaner fish: tidy-up agent",
+        "description": "The agent the cleaner fish starts when you ask it to tidy up (claude, codex, ...).",
+        "type": "string",
+        "default": "claude"
       }
     ]
   }

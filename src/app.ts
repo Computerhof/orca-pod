@@ -1,7 +1,7 @@
 // The Pod view, shared by the sidebar panel and the editor tab: the tank, one line that says
 // in words what the tank shows, and the vendor legend. It asks the plugin's worker for the pod
 // and follows what the worker posts. A hidden view neither draws nor ticks.
-import { inspect, type Finding } from './core/cleaner'
+import { pending, type Finding } from './core/cleaner'
 import type { PodSnapshot } from './core/types'
 import { vendorsOf } from './core/vendor'
 import { sayingsOf } from './core/sayings'
@@ -117,13 +117,17 @@ export async function startPod(root: HTMLElement): Promise<void> {
 
   // The cleaner fish: what it found, and what a person waved away.
   let done = new Set<string>()
+  /** Everything the worker found; `findings` is what is left after "done". */
+  let found: Finding[] = []
   let findings: Finding[] = []
+  let canTidy = false
+  let asked = 0
   void orca.storage
     .get(DONE_KEY)
     .then((stored) => {
       if (Array.isArray(stored)) {
         done = new Set(stored.filter((id): id is string => typeof id === 'string'))
-        show()
+        place()
       }
     })
     .catch(() => undefined)
@@ -142,10 +146,27 @@ export async function startPod(root: HTMLElement): Promise<void> {
   function wave(id: string): void {
     done.add(id)
     // Keep only what is still a finding, so the list cannot grow for ever.
-    const live = new Set(inspect(pod?.agents ?? [], Date.now()).map((finding) => finding.id))
+    const live = new Set(found.map((finding) => finding.id))
     done = new Set([...done].filter((kept) => live.has(kept)))
     void orca.storage.set(DONE_KEY, [...done]).catch(() => undefined)
-    show()
+    place()
+  }
+
+  function tidy(finding: Finding, row: HTMLElement): void {
+    if (finding.kind !== 'memory' && finding.kind !== 'disk') {
+      return
+    }
+    void orca.plugin
+      .request('pod.tidy', { kind: finding.kind })
+      .catch(() => ({ started: false }))
+      .then(({ started }) => {
+        if (started) {
+          // The bot is an orca in the pod now; the note has done its job.
+          wave(finding.id)
+        } else {
+          row.replaceChildren(el('span', 'muted', t.cleaner.failed))
+        }
+      })
   }
 
   /** The list the fish opens: one row per finding, a way there and a way to wave it off. */
@@ -165,23 +186,47 @@ export async function startPod(root: HTMLElement): Promise<void> {
     for (const finding of findings) {
       const agent = pod?.agents.find((candidate) => candidate.key === finding.key)
       const row = el('div', 'care-row')
-      row.append(
-        el('span', undefined, findingText(finding, agent, now, lang)),
-        button(t.cleaner.go, () => go(finding.key)),
-        button(t.cleaner.done, () => wave(finding.id))
-      )
+      const key = finding.key
+      row.append(el('span', undefined, findingText(finding, agent, now, lang)))
+      if (key) {
+        row.append(button(t.cleaner.go, () => go(key)))
+      } else if (canTidy) {
+        row.append(button(t.cleaner.tidy, () => tidy(finding, row)))
+      }
+      row.append(button(t.cleaner.done, () => wave(finding.id)))
       care.append(row)
     }
   }
 
+  /** Asks the worker what the fish found; it knows the machine and who was heard from. */
   function tend(): void {
     if (!options.cleaner || !pod) {
+      asked += 1
+      found = []
       findings = []
       care.hidden = true
       tank.setCleaner(null)
       return
     }
-    findings = inspect(pod.agents, Date.now(), done)
+    const mine = (asked += 1)
+    void orca.plugin
+      .request('pod.care', {})
+      .then((answer) => {
+        // An older answer must not overwrite a newer one.
+        if (mine === asked) {
+          found = answer.findings
+          canTidy = answer.canTidy
+          place()
+        }
+      })
+      .catch(() => undefined)
+  }
+
+  function place(): void {
+    if (!options.cleaner) {
+      return
+    }
+    findings = pending(found, done)
     tank.setCleaner({
       key: findings[0]?.key ?? null,
       count: findings.length,

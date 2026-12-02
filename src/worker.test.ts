@@ -361,3 +361,40 @@ test('a helper without a terminal is in the pod while it works, and gone when it
   await settle()
   await worker.deactivate()
 })
+
+test('the cleaner fish reports a machine short of disk and starts a tidy-up agent on request', async () => {
+  const GB = 1024 ** 3
+  main.PROBE.read = async () => ({
+    memFree: 16 * GB,
+    memTotal: 32 * GB,
+    diskFree: 4 * GB,
+    diskTotal: 500 * GB
+  })
+  const mock = host()
+  mock.respond('workspace.readContext', { workspaceId: 'w1', branch: 'main', displayName: 'shop', terminals: [] })
+  mock.respond('agent.launch', { terminalId: 't9' })
+  mock.respond('terminal.focus', { focused: true })
+  const worker = await mountWorker(main, { host: mock, events: EVENTS })
+  const care = (await worker.request('pod.care', {})) as {
+    findings: { kind: string; key: string | null; free?: number }[]
+    canTidy: boolean
+  }
+  // The hunter was listed a moment ago: the worker has not listened long enough to doubt it.
+  assert.deepEqual(
+    care.findings.map((finding) => [finding.kind, finding.key, finding.free]),
+    [['disk', null, 4 * GB]]
+  )
+  assert.equal(care.canTidy, true)
+  if (care.canTidy) {
+    const tidy = (await worker.request('pod.tidy', { kind: 'disk' })) as { started: boolean }
+    assert.equal(tidy.started, true)
+    const [launch] = mock.callsOf('agent.launch') as { workspaceId: string; agent: string; prompt: string }[]
+    assert.equal(launch?.workspaceId, 'w1')
+    assert.equal(launch?.agent, 'claude')
+    assert.ok(launch?.prompt.includes('4.0 GB'))
+    assert.ok(/nothing without my explicit consent/.test(launch?.prompt ?? ''))
+  }
+  assert.deepEqual(worker.refusals, [])
+  await settle()
+  await worker.deactivate()
+})

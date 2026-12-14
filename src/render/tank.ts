@@ -6,6 +6,7 @@
 // swum, the nose follows the path), the moves are an orca's own (see ./moves), and a hunter
 // snaps a fish whenever its agent shows a sign of life.
 import { behave, needsYou, type Behavior } from '../core/behavior'
+import { daylight, daylightStep, hourOf, NO_DAYLIGHT, type Daylight } from '../core/daylight'
 import { identityKey, identityOf, random, type Identity } from '../core/identity'
 import { sayingFor, type Mood, type Sayings } from '../core/sayings'
 import type { Agent } from '../core/types'
@@ -112,12 +113,25 @@ export type TankOptions = {
   showNames: boolean
   /** Thought bubbles, remarks and guests. */
   chatter: boolean
+  /** The tank follows the clock: sun, dusk, moon and stars. */
+  daylight: boolean
   notes: { waiting: string; blocked: string; failure: string; helper: string }
   sayings: Sayings
   font: string
 }
 
 const CALF = 0.62
+/** Kelp: where along the seabed, how tall (both as shares of the tank), and whether it only
+ *  grows in a wide tank. */
+const KELP: readonly (readonly [number, number, boolean])[] = [
+  [0.08, 0.1, false],
+  [0.12, 0.06, false],
+  [0.9, 0.13, false],
+  [0.94, 0.08, false],
+  [0.31, 0.05, true],
+  [0.34, 0.08, true],
+  [0.63, 0.07, true]
+]
 
 /** The cleaner fish as the view wants it: beside the orca `key` when it found something there,
  *  on its rounds near the seabed otherwise. */
@@ -131,6 +145,8 @@ export class Tank {
   private readonly canvas: HTMLCanvasElement
   private readonly ctx: CanvasRenderingContext2D
   private background: HTMLCanvasElement | null = null
+  /** The quarter of an hour the background was painted for; see `daylightStep`. */
+  private skyStep = -1
   private palette: Palette
   private width = 0
   private height = 0
@@ -246,6 +262,12 @@ export class Tank {
   }
 
   setAgents(agents: readonly Agent[], now: number): void {
+    // The view calls this once a minute anyway: the moment to let the sky move on.
+    const step = this.options.daylight ? daylightStep(new Date(now)) : -1
+    if (step !== this.skyStep) {
+      this.skyStep = step
+      this.background = null
+    }
     const seen = new Set<string>()
     for (const agent of agents) {
       seen.add(agent.key)
@@ -502,6 +524,47 @@ export class Tank {
     ctx.fillStyle = sky
     ctx.fillRect(0, 0, w, line + 10)
 
+    // The time of day, laid over the theme's own sky: night darkens it, dawn and dusk warm
+    // the horizon, and the sun or the moon stands where the clock puts it.
+    const light: Daylight = this.options.daylight ? daylight(hourOf(new Date())) : NO_DAYLIGHT
+    if (light.dark > 0) {
+      ctx.fillStyle = `rgba(6,9,22,${0.6 * light.dark})`
+      ctx.fillRect(0, 0, w, line + 10)
+      // Stars: the same few every night, so they do not jump from one painting to the next.
+      ctx.fillStyle = `rgba(255,255,255,${0.75 * light.dark})`
+      let seed = 7
+      for (let i = 0; i < Math.round(w / 22); i += 1) {
+        seed = (seed * 16807) % 2147483647
+        const sx = (seed % 1000) / 1000
+        seed = (seed * 16807) % 2147483647
+        const sy = (seed % 1000) / 1000
+        ctx.fillRect(sx * w, sy * (line - 10) + 2, i % 4 === 0 ? 1.6 : 1, i % 4 === 0 ? 1.6 : 1)
+      }
+    }
+    if (light.warm > 0) {
+      const glow = ctx.createLinearGradient(0, 0, 0, line)
+      glow.addColorStop(0, `rgba(110,80,150,${0.25 * light.warm})`)
+      glow.addColorStop(1, `rgba(255,140,80,${0.5 * light.warm})`)
+      ctx.fillStyle = glow
+      ctx.fillRect(0, 0, w, line + 10)
+    }
+    if (light.body.lift >= 0) {
+      const bx = w * (0.08 + 0.84 * light.body.across)
+      const by = line - 6 - (line - 16) * 0.8 * light.body.lift
+      const size = Math.max(5, Math.min(11, line * 0.14))
+      ctx.fillStyle = light.body.moon ? '#e9edf5' : light.warm > 0.3 ? '#ffb86b' : '#ffe9a3'
+      ctx.beginPath()
+      ctx.arc(bx, by, size, 0, Math.PI * 2)
+      ctx.fill()
+      if (light.body.moon) {
+        // A crescent: the sky's own colour takes a bite out of the disc.
+        ctx.fillStyle = 'rgba(14,18,34,0.92)'
+        ctx.beginPath()
+        ctx.arc(bx + size * 0.45, by - size * 0.15, size * 0.85, 0, Math.PI * 2)
+        ctx.fill()
+      }
+    }
+
     const wave = new Path2D()
     wave.moveTo(0, line)
     for (let x = 0; x < w + 36; x += 36) {
@@ -519,8 +582,16 @@ export class Tank {
     water.addColorStop(1, p.water[3])
     ctx.fillStyle = water
     ctx.fill(body)
+    if (light.dark > 0 || light.warm > 0) {
+      // The water takes the sky's mood: darker at night, a touch of warmth at the edges of day.
+      ctx.fillStyle = `rgba(4,7,18,${0.3 * light.dark})`
+      ctx.fill(body)
+      ctx.fillStyle = `rgba(255,140,80,${0.07 * light.warm})`
+      ctx.fill(body)
+    }
 
-    // Light falling in: a few slanted bands that fade with depth.
+    // Light falling in: a few slanted bands that fade with depth; fainter by moonlight.
+    ctx.globalAlpha = 1 - 0.6 * light.dark
     const rays = Math.max(2, Math.round(w / 300))
     for (let i = 0; i < rays; i += 1) {
       const x = (w * (i + 0.5)) / rays
@@ -537,6 +608,7 @@ export class Tank {
       ctx.fill()
     }
 
+    ctx.globalAlpha = 1
     ctx.strokeStyle = p.waterline
     ctx.lineWidth = 1.4
     ctx.stroke(wave)
@@ -560,22 +632,6 @@ export class Tank {
       ctx.beginPath()
       ctx.arc(w * (0.1 + i * 0.16), h * (0.975 + (i % 2) * 0.01), 1.8, 0, Math.PI * 2)
       ctx.fill()
-    }
-    ctx.strokeStyle = p.kelp
-    ctx.lineWidth = 3
-    ctx.lineCap = 'round'
-    for (const [at, tall] of [
-      [0.08, 0.1],
-      [0.12, 0.06],
-      [0.9, 0.13],
-      [0.94, 0.08]
-    ] as const) {
-      const x = w * at
-      const top = h * (0.965 - tall)
-      ctx.beginPath()
-      ctx.moveTo(x, h * 0.965)
-      ctx.bezierCurveTo(x - 9, h * 0.965 - (h * tall) / 3, x + 9, top + (h * tall) / 3, x - 3, top)
-      ctx.stroke()
     }
     return layer
   }
@@ -1225,6 +1281,31 @@ export class Tank {
     const full = this.options.motion === 'full'
     const waterline = this.height * WATERLINE
     const length = this.length
+
+    // Kelp sways in the current: a handful of strokes, more of them in a wide tank.
+    ctx.strokeStyle = p.kelp
+    ctx.lineWidth = 3
+    ctx.lineCap = 'round'
+    ctx.beginPath()
+    const root = this.height * 0.965
+    KELP.forEach(([at, tall, wide], i) => {
+      if (wide && this.width < 700) {
+        return
+      }
+      const kx = this.width * at
+      const rise = this.height * tall
+      const sway = moving ? Math.sin(t * 0.55 + i * 1.7) : 0
+      ctx.moveTo(kx, root)
+      ctx.bezierCurveTo(
+        kx - 9 + sway * 3,
+        root - rise / 3,
+        kx + 9 + sway * 6,
+        root - (rise * 2) / 3,
+        kx - 3 + sway * 9,
+        root - rise
+      )
+    })
+    ctx.stroke()
 
     // The cleaner fish: on its rounds, or beside the orca it has something to say about.
     const cleaner = this.cleaner

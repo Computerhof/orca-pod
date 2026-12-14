@@ -105,6 +105,13 @@
         "default": true
       },
       {
+        "key": "daylight",
+        "title": "Time of day",
+        "description": "The tank follows your clock: a sun by day, warm light at dawn and dusk, moon and stars at night.",
+        "type": "boolean",
+        "default": true
+      },
+      {
         "key": "cleaner",
         "title": "Cleaner fish",
         "description": "A small fish that points out agents that wait for you, may hang or finished long ago, and a machine short of memory or disk space.",

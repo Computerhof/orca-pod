@@ -6,6 +6,13 @@ All notable changes to this project are listed here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- Time of day: the tank follows your clock, with a sun that crosses the sky, warm light at
+  dawn and dusk, and moon and stars at night. The sky is repainted every quarter of an hour,
+  nothing more. New setting "Time of day".
+- Kelp sways in the current; a wide tank grows more of it.
+
 ## [0.3.0] - 2026-12-14
 
 ### Added

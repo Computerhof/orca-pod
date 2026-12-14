@@ -79,6 +79,7 @@ async function readOptions(lang: Lang): Promise<TankOptions & { cleaner: boolean
     motion: motionOf(settings.motion),
     showNames: settings.showNames !== false,
     chatter: settings.chatter !== false,
+    daylight: settings.daylight !== false,
     notes: { waiting: t.state.waiting, blocked: t.state.blocked, failure: t.state.failure, helper: t.state.helper },
     sayings: sayingsOf(lang),
     font: getComputedStyle(document.body).fontFamily || 'sans-serif'

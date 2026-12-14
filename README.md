@@ -25,6 +25,7 @@ seal on an ice floe, a jellyfish. Orcas that finished long ago drift small in th
 |---|---|
 | Show name tags | A tag with the agent's name under each orca |
 | Motion | Full, Calm or Off |
+| Time of day | The tank follows your clock: sun, warm light at dawn and dusk, moon and stars at night |
 | Thoughts and guests | Thought bubbles and the odd visitor; switch off for a quieter tank |
 | Cleaner fish | The small fish that points out what needs tidying; switch off to send it away |
 | Cleaner fish: memory warning | Below which share of free memory the fish warns, in percent |

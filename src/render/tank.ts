@@ -527,6 +527,16 @@ export class Tank {
     // The time of day, laid over the theme's own sky: night darkens it, dawn and dusk warm
     // the horizon, and the sun or the moon stands where the clock puts it.
     const light: Daylight = this.options.daylight ? daylight(hourOf(new Date())) : NO_DAYLIGHT
+    if (p.daySky && light.body.lift >= 0 && light.dark < 1) {
+      // A dark theme's sky is a night sky; by day it turns blue, as far as it is day.
+      const day = ctx.createLinearGradient(0, 0, 0, line)
+      day.addColorStop(0, p.daySky[0])
+      day.addColorStop(1, p.daySky[1])
+      ctx.globalAlpha = 1 - light.dark
+      ctx.fillStyle = day
+      ctx.fillRect(0, 0, w, line + 10)
+      ctx.globalAlpha = 1
+    }
     if (light.dark > 0) {
       ctx.fillStyle = `rgba(6,9,22,${0.6 * light.dark})`
       ctx.fillRect(0, 0, w, line + 10)

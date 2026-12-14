@@ -33,6 +33,12 @@ const TEXT = {
         `${name} läuft noch mit ${runs}, installiert ist ${installed}: neu starten`,
       memory: (free: string, total: string) => `Arbeitsspeicher knapp: ${free} von ${total} frei`,
       disk: (free: string, total: string) => `Platte fast voll: ${free} von ${total} frei`,
+      dormant: (n: number, names: string, time: string) =>
+        n === 1
+          ? `Workspace ${names} seit ${time} unberührt`
+          : `${n} Workspaces seit über 30 Tagen unberührt, der älteste seit ${time} (${names})`,
+      dormantPrompt: (n: number, names: string) =>
+        `In Orca liegen ${n} Workspaces (Git-Worktrees), die seit über 30 Tagen niemand angefasst hat, darunter: ${names}. Prüfe, welche gefahrlos entfernt werden können: \`orca workspace cleanup preview\` zeigt, was Orcas Aufräumregeln entfernen würden (nur die Vorschau, nicht ausführen), und Git zeigt je Worktree uncommittete Änderungen, nicht gepushte Commits und ob der Branch gemergt ist. Entferne nichts ohne meine ausdrückliche Zustimmung: Lege mir zuerst eine Liste mit Zustand, Größe und Empfehlung vor.`,
       tidy: 'Aufräum-Bot',
       restart: 'Neu starten',
       restarting: 'Wird neu gestartet …',
@@ -81,6 +87,12 @@ const TEXT = {
         `${name} still runs ${runs}, installed is ${installed}: restart it`,
       memory: (free: string, total: string) => `Short of memory: ${free} of ${total} free`,
       disk: (free: string, total: string) => `Disk nearly full: ${free} of ${total} free`,
+      dormant: (n: number, names: string, time: string) =>
+        n === 1
+          ? `Workspace ${names} untouched for ${time}`
+          : `${n} workspaces untouched for over 30 days, the oldest for ${time} (${names})`,
+      dormantPrompt: (n: number, names: string) =>
+        `Orca holds ${n} workspaces (Git worktrees) nobody has touched for over 30 days, among them: ${names}. Check which can go safely: \`orca workspace cleanup preview\` shows what Orca's cleanup rules would remove (the preview only, do not run them), and Git shows for each worktree uncommitted changes, unpushed commits and whether its branch is merged. Remove nothing without my explicit consent: first show me a list with state, size and a recommendation.`,
       tidy: 'Tidy-up bot',
       restart: 'Restart',
       restarting: 'Restarting …',
@@ -156,11 +168,20 @@ export function findingText(
   if (finding.kind === 'memory' || finding.kind === 'disk') {
     return t[finding.kind](bytes(finding.free ?? 0, lang), bytes(finding.total ?? 0, lang))
   }
+  if (finding.kind === 'dormant') {
+    return t.dormant(finding.count ?? 1, namesOf(finding), since(finding.since, now))
+  }
   const name = agent ? nameOf(agent) : 'Orca'
   if (finding.kind === 'outdated') {
     return t.outdated(name, finding.runs ?? '?', finding.installed ?? '?')
   }
   return t[finding.kind](name, since(finding.since, now))
+}
+
+/** "a, b, c …": the names a finding carries, with a mark when there are more. */
+function namesOf(finding: Pick<Finding, 'count' | 'names'>): string {
+  const names = finding.names ?? []
+  return names.join(', ') + ((finding.count ?? names.length) > names.length ? ' …' : '')
 }
 
 /** "7.4 GB", in German "7,4 GB". */
@@ -171,10 +192,13 @@ export function bytes(amount: number, lang: Lang): string {
 
 /** What the tidy-up agent is asked to do. */
 export function tidyPrompt(
-  kind: 'memory' | 'disk',
-  finding: Pick<Finding, 'free' | 'total'> | undefined,
+  kind: 'memory' | 'disk' | 'dormant',
+  finding: Pick<Finding, 'free' | 'total' | 'count' | 'names'> | undefined,
   lang: Lang
 ): string {
+  if (kind === 'dormant') {
+    return TEXT[lang].cleaner.dormantPrompt(finding?.count ?? 0, finding ? namesOf(finding) : '')
+  }
   return TEXT[lang].cleaner.prompt[kind](
     bytes(finding?.free ?? 0, lang),
     bytes(finding?.total ?? 0, lang)

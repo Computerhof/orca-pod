@@ -50,6 +50,7 @@ When it finds something it swims to that orca and carries an amber mark with a n
 | An agent that may hang | Working, but no sign of life for 45 minutes |
 | An agent that runs an old program | Its program (Claude Code, Codex, ...) was updated since its session began; named once the agent is at rest |
 | An agent left lying around | Finished more than a day ago, its terminal still open |
+| Workspaces nobody uses | Git worktrees without a terminal, untouched for over 30 days; one note for all of them, with a tidy-up bot that checks which can go |
 | A machine short of memory | Less than 5 % of the memory free (a setting) |
 | A machine short of disk space | Less than 5 % or less than 10 GB free where your home folder is |
 

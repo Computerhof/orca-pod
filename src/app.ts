@@ -153,7 +153,7 @@ export async function startPod(root: HTMLElement): Promise<void> {
   }
 
   function tidy(finding: Finding, row: HTMLElement): void {
-    if (finding.kind !== 'memory' && finding.kind !== 'disk') {
+    if (finding.kind !== 'memory' && finding.kind !== 'disk' && finding.kind !== 'dormant') {
       return
     }
     void orca.plugin

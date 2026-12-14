@@ -40,7 +40,7 @@ declare module 'orca' {
     /** Someone asked the cleaner fish to tidy up: starts an agent, in the background, that
      *  looks into what the machine is short of and proposes what to do. It is told to delete
      *  or end nothing without asking. Where and with which model: see ./core/launch. */
-    'pod.tidy': { input: { kind: 'memory' | 'disk' }; output: { started: boolean } }
+    'pod.tidy': { input: { kind: 'memory' | 'disk' | 'dormant' }; output: { started: boolean } }
     /** Someone asked the cleaner fish to restart an agent that runs an old program: the worker
      *  asks the program to end (its terminal closes with it), waits until Orca no longer lists
      *  the agent, and takes its session up again in a new terminal. `restarted` is false when

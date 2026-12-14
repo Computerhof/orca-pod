@@ -20,6 +20,8 @@ All notable changes to this project are listed here. The format follows
   session began still runs the old version and is named for a restart. For Claude Code the
   fish restarts it on a click: it ends the program and takes the session up again in a new
   terminal. New capabilities `terminal:send` and `agent:launch`, used only for that click.
+- The cleaner fish names workspaces nobody has touched for over 30 days, in one note, and
+  offers a tidy-up bot that checks which of them can go.
 - Subagents: a calf at the side of an orca whose subagents work on after it finished.
 - Families: the agents of one workspace keep together, side by side at rest and on one side
   of the tank when they hunt.

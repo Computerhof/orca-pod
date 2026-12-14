@@ -12,10 +12,12 @@ import {
   inspect,
   inspectSystem,
   inspectVersions,
+  inspectWorkspaces,
   quitFor,
   restartable,
   sessionOf,
-  type Finding
+  type Finding,
+  type WorkspaceRow
 } from './core/cleaner'
 import { agentFor, modelFor, placeFor, type Place } from './core/launch'
 import { agentKey, emptyPod, reduce, snapshot } from './core/pod'
@@ -84,6 +86,8 @@ export default async function activate(orca: OrcaWorkerApi): Promise<void> {
   const workspaceNames = new Map<string, string>()
   /** Every workspace of the last full listing: where a tidy-up agent could run. */
   let places: Place[] = []
+  /** The same workspaces as the cleaner fish needs them: who has lain untouched for how long. */
+  let rows: WorkspaceRow[] = []
   /** Terminal ids of each workspace as last reported while it had focus. */
   const terminalsSeen = new Map<string, string>()
   /** When each agent was last heard from; the cleaner fish reads it. */
@@ -187,6 +191,14 @@ export default async function activate(orca: OrcaWorkerApi): Promise<void> {
       workspaceNames.set(workspace.id, workspace.name)
     }
     places = workspaces.map(({ id, kind, name, path }) => ({ id, kind, name, path }))
+    rows = workspaces
+      .filter((workspace) => workspace.status)
+      .map(({ kind, name, status }) => ({
+        kind,
+        name,
+        terminalCount: status!.terminalCount,
+        lastActivityAt: status!.lastActivityAt
+      }))
     // A workspace without terminals has no agents: skip its listing when Orca tells us.
     // A helper (a session without a terminal) only shows while it works, and then its
     // workspace says so.
@@ -448,6 +460,7 @@ export default async function activate(orca: OrcaWorkerApi): Promise<void> {
 
   let system: Finding[] = []
   let systemAt = 0
+  let dormant: Finding[] = []
   /** The version installed now, per agent kind, and the one each session began under. */
   const installed = new Map<string, string>()
   let installedAt = 0
@@ -593,10 +606,12 @@ export default async function activate(orca: OrcaWorkerApi): Promise<void> {
       orca.log(`versions: ${String(error)}`)
       return [] as Finding[]
     })
+    dormant = inspectWorkspaces(rows, now)
     return [
       ...system,
       ...inspect(Object.values(pod.agents), now, { from: startedAt, at: heardAt }),
-      ...outdated
+      ...outdated,
+      ...dormant
     ]
   }
 
@@ -621,7 +636,7 @@ export default async function activate(orca: OrcaWorkerApi): Promise<void> {
         return { started: false }
       }
       const model = modelFor(agent, await orca.settings.get('cleanerModel'))
-      const finding = system.find((candidate) => candidate.kind === input.kind)
+      const finding = [...system, ...dormant].find((candidate) => candidate.kind === input.kind)
       await LAUNCH.run({ agent, model, place, prompt: tidyPrompt(input.kind, finding, lang) })
       orca.log(`tidy ${input.kind}: ${agent}${model ? ` (${model})` : ''} in ${place.name}`)
       // The chat has no terminal: it shows up as a helper once its workspace is listed.

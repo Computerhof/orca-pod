@@ -4,6 +4,7 @@ import {
   inspect,
   inspectSystem,
   inspectVersions,
+  inspectWorkspaces,
   parseVersion,
   pending,
   quitFor,
@@ -152,4 +153,31 @@ test('the fish restarts only what it knows how to end and can take up again', ()
   assert.equal(restartable({ ...idle, sessionId: null }), false)
   assert.equal(restartable({ ...idle, kind: 'codex' }), false)
   assert.equal(restartable({ ...idle, key: 'h:w:1' }), false)
+})
+
+test('worktrees nobody touched for a month are one finding, the oldest named first', () => {
+  const DAY = 86_400_000
+  const now = 100 * DAY
+  const row = (name: string, days: number | null, patch = {}) => ({
+    kind: 'worktree',
+    name,
+    terminalCount: 0,
+    lastActivityAt: days === null ? null : now - days * DAY,
+    ...patch
+  })
+  const rows = [
+    row('recent', 3),
+    row('old', 40),
+    row('older', 90),
+    row('unknown', null),
+    row('open', 60, { terminalCount: 1 }),
+    row('notes', 80, { kind: 'folder' })
+  ]
+  const found = inspectWorkspaces(rows, now)
+  assert.equal(found.length, 1)
+  assert.equal(found[0]?.kind, 'dormant')
+  assert.equal(found[0]?.count, 2)
+  assert.deepEqual(found[0]?.names, ['older', 'old'])
+  assert.equal(found[0]?.since, now - 90 * DAY)
+  assert.deepEqual(inspectWorkspaces([row('recent', 3)], now), [])
 })

@@ -8,7 +8,15 @@ import type { Agent } from './types'
  *  sign of life for a long time. `outdated`: its program was updated since its session began,
  *  so it still runs the old one. `stale`: one finished long ago and is still open.
  *  `memory`, `disk`: the machine is running short. */
-export type FindingKind = 'forgotten' | 'stuck' | 'outdated' | 'stale' | 'memory' | 'disk'
+export type FindingKind =
+  | 'forgotten'
+  | 'stuck'
+  | 'outdated'
+  | 'stale'
+  | 'memory'
+  | 'disk'
+  /** Workspaces nobody has touched for a long time: one finding for all of them. */
+  | 'dormant'
 
 export type Finding = {
   /** Stable while the finding is about the same thing: what "done" remembers. */
@@ -26,6 +34,18 @@ export type Finding = {
   installed?: string
   /** For `outdated`: the fish can restart this one itself. */
   restart?: boolean
+  /** For `dormant`: how many workspaces, and the names of the longest untouched ones. */
+  count?: number
+  names?: string[]
+}
+
+/** What the fish needs to know of a workspace to call it dormant. */
+export type WorkspaceRow = {
+  kind: string
+  name: string
+  terminalCount: number
+  /** Epoch milliseconds; null when Orca does not know. */
+  lastActivityAt: number | null
 }
 
 /** Free memory and disk space, in bytes. */
@@ -51,7 +71,17 @@ export const DISK_BYTES = 10 * GB
 
 /** What matters most comes first: the machine, someone waiting for you, a hunter that may
  *  hang, then what merely lies around. */
-const ORDER: readonly FindingKind[] = ['memory', 'disk', 'forgotten', 'stuck', 'outdated', 'stale']
+const ORDER: readonly FindingKind[] = [
+  'memory',
+  'disk',
+  'forgotten',
+  'stuck',
+  'outdated',
+  'stale',
+  'dormant'
+]
+/** A worktree without a terminal that nobody touched for this long is dormant. */
+export const DORMANT_AFTER = 30 * DAY
 
 function about(agent: Agent, now: number, seen: Seen): Finding | null {
   const found = (kind: FindingKind, since: number): Finding => ({
@@ -127,6 +157,36 @@ export function inspectSystem(
     })
   }
   return findings
+}
+
+/** Worktrees nobody has touched for a long time, as one finding however many there are: they
+ *  cost disk space, and a list of thirty would bury everything else. Folder workspaces are not
+ *  counted (they are no checkout that could be removed), nor is one Orca knows no activity of.
+ *  Waving it away lasts for the week. */
+export function inspectWorkspaces(rows: readonly WorkspaceRow[], now: number): Finding[] {
+  const dormant = rows
+    .filter(
+      (row) =>
+        row.kind === 'worktree' &&
+        row.terminalCount === 0 &&
+        row.lastActivityAt !== null &&
+        now - row.lastActivityAt >= DORMANT_AFTER
+    )
+    .sort((a, b) => a.lastActivityAt! - b.lastActivityAt!)
+  const oldest = dormant[0]
+  if (!oldest) {
+    return []
+  }
+  return [
+    {
+      id: `dormant:${Math.floor(now / (7 * DAY))}`,
+      kind: 'dormant',
+      key: null,
+      since: oldest.lastActivityAt!,
+      count: dormant.length,
+      names: dormant.slice(0, 5).map((row) => row.name)
+    }
+  ]
 }
 
 /** "2.1.346" out of whatever a program prints for `--version`; null when there is none. */

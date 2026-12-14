@@ -2,7 +2,7 @@
   "manifestVersion": 2,
   "id": "funroller",
   "name": "Funroller",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "The Pod: every running agent is an orca in an aquarium. Watch them hunt, doze, breach and nudge the glass when they need you.",
   "engines": {
     "orca": ">=1.4.248"

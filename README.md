@@ -60,6 +60,11 @@ To notice updates the worker asks the installed agent programs for their version
 (`claude --version` and the like), at most every half hour and only while a Pod view is open,
 and remembers under which version each session began. It reads no terminal for this.
 
+For Claude Code the fish offers "Restart": it goes to the agent's terminal, types `/exit` (Orca
+closes the terminal with the program), waits until Orca no longer lists the agent, and takes
+the session up again in a new terminal. If the agent does not end, nothing more happens. Other
+agents get "Go" only, until someone adds how to end them (`QUIT` in `src/core/cleaner.ts`).
+
 For the machine the fish offers a "Tidy-up bot": an agent asked to find out what uses the
 memory or the space and to propose what can go. It is told to delete or end nothing without
 your consent. It starts as a chat, not as a terminal, so nothing opens in your project; in the
@@ -115,6 +120,8 @@ is doing and for how long.
 | `agent:read` | List agents and hear status changes |
 | `workspace:read` | List all workspaces and hear them open and close |
 | `workspace:write` | Only to focus the terminal of an orca you click; it opens, renames and runs nothing else |
+| `terminal:send` | Only when you click "Restart" on the cleaner fish: it types the program's quit command into that one terminal |
+| `agent:launch` | Only for that same click: it takes the session up again in a new terminal |
 | `storage:own` | Remember the status bar language |
 | `settings:own` | Its own settings |
 | `notifications:show` | Only for the optional "Notify me" setting, which is off by default |

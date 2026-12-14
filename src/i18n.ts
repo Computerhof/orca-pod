@@ -34,6 +34,9 @@ const TEXT = {
       memory: (free: string, total: string) => `Arbeitsspeicher knapp: ${free} von ${total} frei`,
       disk: (free: string, total: string) => `Platte fast voll: ${free} von ${total} frei`,
       tidy: 'Aufräum-Bot',
+      restart: 'Neu starten',
+      restarting: 'Wird neu gestartet …',
+      notRestarted: 'Der Neustart hat nicht geklappt.',
       failed: 'Der Bot ließ sich nicht starten.',
       prompt: {
         memory: (free: string, total: string) =>
@@ -79,6 +82,9 @@ const TEXT = {
       memory: (free: string, total: string) => `Short of memory: ${free} of ${total} free`,
       disk: (free: string, total: string) => `Disk nearly full: ${free} of ${total} free`,
       tidy: 'Tidy-up bot',
+      restart: 'Restart',
+      restarting: 'Restarting …',
+      notRestarted: 'The restart did not work.',
       failed: 'The bot could not be started.',
       prompt: {
         memory: (free: string, total: string) =>

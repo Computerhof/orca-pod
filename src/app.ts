@@ -188,6 +188,23 @@ export async function startPod(root: HTMLElement): Promise<void> {
       const row = el('div', 'care-row')
       const key = finding.key
       row.append(el('span', undefined, findingText(finding, agent, now, lang)))
+      if (key && finding.restart) {
+        row.append(
+          button(t.cleaner.restart, () => {
+            row.replaceChildren(el('span', 'muted', t.cleaner.restarting))
+            void orca.plugin
+              .request('pod.restart', { key })
+              .catch(() => ({ restarted: false }))
+              .then(({ restarted }) => {
+                if (restarted) {
+                  wave(finding.id)
+                } else {
+                  row.replaceChildren(el('span', 'muted', t.cleaner.notRestarted))
+                }
+              })
+          })
+        )
+      }
       if (key) {
         row.append(button(t.cleaner.go, () => go(key)))
       } else if (canTidy) {

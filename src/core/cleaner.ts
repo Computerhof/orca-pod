@@ -24,6 +24,8 @@ export type Finding = {
   /** For `outdated`: the version the session runs and the one installed now. */
   runs?: string
   installed?: string
+  /** For `outdated`: the fish can restart this one itself. */
+  restart?: boolean
 }
 
 /** Free memory and disk space, in bytes. */
@@ -162,6 +164,26 @@ export function inspectVersions(
     }
   }
   return findings
+}
+
+/** How to ask an agent's program to end, typed into its terminal. Only programs listed here
+ *  can be restarted by the fish; for every other it only points the way. */
+const QUIT: Readonly<Record<string, string>> = { claude: '/exit' }
+
+export function quitFor(kind: string | null): string | null {
+  return (kind && QUIT[kind.toLowerCase()]) || null
+}
+
+/** Whether the fish can restart this agent: at rest, in a terminal, with a session to take up
+ *  again and a program it knows how to end. */
+export function restartable(agent: Agent): boolean {
+  return (
+    agent.state === 'done' &&
+    agent.key.startsWith('t:') &&
+    !!agent.sessionId &&
+    !!agent.workspaceId &&
+    quitFor(agent.kind) !== null
+  )
 }
 
 /** Everything the fish found, in order, without what a person waved away. */

@@ -16,7 +16,9 @@
     { "kind": "workspace:write" },
     { "kind": "storage:own" },
     { "kind": "settings:own" },
-    { "kind": "notifications:show" }
+    { "kind": "notifications:show" },
+    { "kind": "terminal:send" },
+    { "kind": "agent:launch" }
   ],
   "contributes": {
     "panels": [

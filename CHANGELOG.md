@@ -17,7 +17,9 @@ All notable changes to this project are listed here. The format follows
   folder workspace named after the fish if there is one. Settings for the memory threshold,
   the agent, the model and the workspace.
 - The cleaner fish notices updates: an agent at rest whose program was updated since its
-  session began still runs the old version and is named for a restart.
+  session began still runs the old version and is named for a restart. For Claude Code the
+  fish restarts it on a click: it ends the program and takes the session up again in a new
+  terminal. New capabilities `terminal:send` and `agent:launch`, used only for that click.
 - Subagents: a calf at the side of an orca whose subagents work on after it finished.
 - Families: the agents of one workspace keep together, side by side at rest and on one side
   of the tank when they hunt.

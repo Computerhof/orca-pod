@@ -12,6 +12,8 @@ import {
   inspect,
   inspectSystem,
   inspectVersions,
+  quitFor,
+  restartable,
   sessionOf,
   type Finding
 } from './core/cleaner'
@@ -47,7 +49,10 @@ export const TIMING = {
   /** The machine is measured at most this often, and only when a view asks. */
   systemMs: 300_000,
   /** The installed agent programs are asked for their version at most this often. */
-  versionsMs: 1_800_000
+  versionsMs: 1_800_000,
+  /** After asking an agent to end: how often, and how many times, to look whether it has. */
+  quitPollMs: 1000,
+  quitPolls: 20
 }
 
 /** Where the per-session versions are kept, so a restart of the worker forgets none. */
@@ -488,8 +493,80 @@ export default async function activate(orca: OrcaWorkerApi): Promise<void> {
     if (changed) {
       void orca.storage.set(BEGAN_KEY, Object.fromEntries(began)).catch(() => undefined)
     }
-    return inspectVersions(agents, began, installed, now)
+    return inspectVersions(agents, began, installed, now).map((finding) => {
+      const agent = finding.key ? pod.agents[finding.key] : undefined
+      return canRestart && agent && restartable(agent) ? { ...finding, restart: true } : finding
+    })
   }
+
+  // --- restarting an agent that runs an old program, and only when someone clicks for it
+
+  const canRestart =
+    orca.grantedCapabilities.includes('terminal:send') &&
+    orca.grantedCapabilities.includes('agent:launch') &&
+    orca.api.minor >= 8
+
+  orca.panels.handle('pod.restart', async (input) => {
+    const agent = pod.agents[input.key]
+    const quit = agent ? quitFor(agent.kind) : null
+    if (demo || !canRestart || !agent || !quit || !restartable(agent)) {
+      return { restarted: false }
+    }
+    const terminalId = agent.key.slice(2)
+    const workspaceId = agent.workspaceId!
+    try {
+      // Orca lets a plugin type only into a terminal of the workspace on screen: go there
+      // first. It is also where the person wants to be when their agent restarts.
+      const { focused } = await orca.host.call('terminal.focus', { terminalId })
+      if (!focused) {
+        orca.log(`restart ${terminalId}: Orca did not go to the terminal`)
+        return { restarted: false }
+      }
+      // The window needs a moment to arrive there; until then Orca refuses the input.
+      let accepted = false
+      for (let attempt = 0; ; attempt += 1) {
+        try {
+          accepted = (
+            await orca.host.call('terminal.sendText', { terminalId, text: quit, enter: true })
+          ).accepted
+          break
+        } catch (error) {
+          if (attempt >= 8) {
+            throw error
+          }
+          await new Promise((resolve) => setTimeout(resolve, TIMING.quitPollMs / 2))
+        }
+      }
+      if (!accepted) {
+        orca.log(`restart ${terminalId}: the terminal did not take the input`)
+        return { restarted: false }
+      }
+      // The program ends and its terminal closes with it. Until Orca no longer lists the agent
+      // nothing is started: two programs on one session would be worse than none.
+      let gone = false
+      for (let poll = 0; poll < TIMING.quitPolls && !gone; poll += 1) {
+        await new Promise((resolve) => setTimeout(resolve, TIMING.quitPollMs))
+        const { agents } = await orca.host.call('agents.list', { workspaceId })
+        gone = !agents.some((listed) => listed.terminalId === terminalId)
+      }
+      if (!gone) {
+        orca.log(`restart ${terminalId}: the agent did not end`)
+        return { restarted: false }
+      }
+      const { started } = await orca.host.call('agent.resume', {
+        workspaceId,
+        agent: agent.kind as 'claude',
+        sessionId: agent.sessionId!
+      })
+      orca.log(`restart ${terminalId}: session ${started ? 'taken up again' : 'not started'}`)
+      want(workspaceId)
+      return { restarted: started }
+    } catch (error) {
+      orca.log(`restart ${terminalId}: ${String(error)}`)
+      want(workspaceId)
+      return { restarted: false }
+    }
+  })
 
   async function care(): Promise<Finding[]> {
     const now = Date.now()

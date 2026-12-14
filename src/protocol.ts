@@ -41,6 +41,11 @@ declare module 'orca' {
      *  looks into what the machine is short of and proposes what to do. It is told to delete
      *  or end nothing without asking. Where and with which model: see ./core/launch. */
     'pod.tidy': { input: { kind: 'memory' | 'disk' }; output: { started: boolean } }
+    /** Someone asked the cleaner fish to restart an agent that runs an old program: the worker
+     *  asks the program to end (its terminal closes with it), waits until Orca no longer lists
+     *  the agent, and takes its session up again in a new terminal. `restarted` is false when
+     *  any step did not happen; if the agent did not end, nothing else is tried. */
+    'pod.restart': { input: { key: string }; output: { restarted: boolean } }
     /** The last report a view sent and when, for `orca plugin dev request . pod.health`. */
     'pod.health': { input: Record<string, never>; output: { at: number; health: ViewHealth } | null }
   }

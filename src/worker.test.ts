@@ -458,8 +458,50 @@ test('an agent at rest whose program was updated since its session began is name
     (await outdated()).map((f) => [f.key, f.runs, f.installed]),
     [['t:t1', '2.1.300', '2.1.346']]
   )
+  // A click restarts it: ask the program to end, wait until it is gone, take the session up.
+  const care = (await worker.request('pod.care', {})) as { findings: { kind: string; restart?: boolean }[] }
+  assert.equal(care.findings.find((f) => f.kind === 'outdated')?.restart, true)
+  main.TIMING.quitPollMs = 5
+  mock.respond('terminal.focus', { focused: true })
+  mock.respond('terminal.sendText', { accepted: true })
+  mock.respond('agents.list', { agents: [] })
+  mock.respond('agent.resume', { terminalId: 't2', started: true })
+  const done = (await worker.request('pod.restart', { key: 't:t1' })) as { restarted: boolean }
+  assert.equal(done.restarted, true)
+  assert.deepEqual(mock.callsOf('terminal.sendText'), [{ terminalId: 't1', text: '/exit', enter: true }])
+  assert.deepEqual(mock.callsOf('agent.resume'), [{ workspaceId: 'w1', agent: 'claude', sessionId: 's1' }])
+  assert.deepEqual(worker.refusals, [])
   main.PROBE.version = async () => null
   main.TIMING.versionsMs = 1_800_000
+  await settle()
+  await worker.deactivate()
+})
+
+test('an agent that does not end is not started a second time', async () => {
+  main.TIMING.quitPollMs = 1
+  main.TIMING.quitPolls = 3
+  const mock = host({
+    agents: [{ terminalId: 't1', title: 'api-tests', agent: 'claude', state: 'done', stateStartedAt: 10, sessionId: 's1' }]
+  })
+  mock.respond('terminal.focus', { focused: true })
+  mock.respond('terminal.sendText', { accepted: true })
+  const worker = await mountWorker(main, { host: mock, events: EVENTS })
+  const done = (await worker.request('pod.restart', { key: 't:t1' })) as { restarted: boolean }
+  assert.equal(done.restarted, false)
+  assert.deepEqual(mock.callsOf('agent.resume'), [])
+  // A working agent is never touched.
+  await worker.emit('agent.status.changed', {
+    workspaceId: 'w1',
+    paneKey: 'p1',
+    terminalId: 't1',
+    state: 'working' as const,
+    receivedAt: 50
+  })
+  const sends = mock.callsOf('terminal.sendText').length
+  await worker.request('pod.restart', { key: 't:t1' })
+  assert.equal(mock.callsOf('terminal.sendText').length, sends)
+  main.TIMING.quitPollMs = 1000
+  main.TIMING.quitPolls = 20
   await settle()
   await worker.deactivate()
 })

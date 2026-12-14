@@ -6,6 +6,8 @@ import {
   inspectVersions,
   parseVersion,
   pending,
+  quitFor,
+  restartable,
   sessionOf,
   STALE_AFTER,
   STUCK_AFTER
@@ -139,4 +141,15 @@ test('a session older than its program wants a restart, once it is at rest', () 
   // Restarted in the same terminal: a new session, nothing known against it.
   const restarted = { ...idle, sessionId: 's9' }
   assert.deepEqual(inspectVersions([restarted], began, installed, 7), [])
+})
+
+test('the fish restarts only what it knows how to end and can take up again', () => {
+  assert.equal(quitFor('claude'), '/exit')
+  assert.equal(quitFor('codex'), null)
+  const idle = agent('t:1', { state: 'done', sessionId: 's1' })
+  assert.equal(restartable(idle), true)
+  assert.equal(restartable({ ...idle, state: 'working' }), false)
+  assert.equal(restartable({ ...idle, sessionId: null }), false)
+  assert.equal(restartable({ ...idle, kind: 'codex' }), false)
+  assert.equal(restartable({ ...idle, key: 'h:w:1' }), false)
 })

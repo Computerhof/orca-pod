@@ -5,7 +5,7 @@
   "version": "0.3.0",
   "description": "The Pod: every running agent is an orca in an aquarium. Watch them hunt, doze, breach and nudge the glass when they need you.",
   "engines": {
-    "orca": ">=1.4.248"
+    "orca": ">=1.4.259"
   },
   "execution": "trusted-worker",
   "pluginApi": 1,

@@ -14,6 +14,12 @@ All notable changes to this project are listed here. The format follows
 - Kelp sways in the current; a wide tank grows more of it.
 - By day a dark theme's sky turns blue.
 
+### Changed
+
+- Needs Orca 1.4.259 or newer (the restart uses calls that came with it).
+- README: how to install, pictures of the demo pod, and all the worker does outside Orca's
+  plugin interface.
+
 ### Fixed
 
 - A second click on "Tidy-up bot" started a second bot.

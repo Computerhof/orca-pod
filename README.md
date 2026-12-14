@@ -8,8 +8,23 @@ look for you when it needs you, breach when it finishes and sink to the floor wh
 They think out loud now and then, watch each other jump, and get the odd visitor: a boat, a
 seal on an ice floe, a jellyfish. Orcas that finished long ago drift small in the distance. The saddle patch shows who made the agent.
 
-> Status: `0.3.0`. The tank, the status bar and the data pipeline work;
-> publishing in a catalog is open.
+![The Pod in an editor tab, with the demo pod](media/pod-tab.png)
+
+> Status: `0.3.0`, an early version. It needs Orca 1.4.259 or newer and is tested on
+> Windows; macOS and Linux are untested.
+
+## Install
+
+Funroller is not in a catalog yet. Install it from a copy of this repository:
+
+```sh
+git clone <this repository>
+orca plugin install ./orca-funroller
+```
+
+Orca then lists what the plugin may do and prints the command that approves it; the table
+under [Access it asks for](#access-it-asks-for) says why it asks for each. To look first
+without any agents running, switch on **Demo pod** in the plugin's settings.
 
 ## Where the Pod shows up
 
@@ -19,21 +34,25 @@ seal on an ice floe, a jellyfish. Orcas that finished long ago drift small in th
 | Editor tab | The tank in landscape. Create one with **+ → Pod** (a `.pod` file is the tab's handle) |
 | Right sidebar | The same tank in portrait, next to your terminal |
 
+<img src="media/pod-sidebar.png" alt="The Pod in the right sidebar" width="300">
+
+A click on the status bar entry shows or hides the sidebar.
+
 ## Settings
 
-| Setting | What it does |
-|---|---|
-| Show name tags | A tag with the agent's name under each orca |
-| Motion | Full, Calm or Off |
-| Time of day | The tank follows your clock: sun, warm light at dawn and dusk, moon and stars at night |
-| Thoughts and guests | Thought bubbles and the odd visitor; switch off for a quieter tank |
-| Cleaner fish | The small fish that points out what needs tidying; switch off to send it away |
-| Cleaner fish: memory warning | Below which share of free memory the fish warns, in percent |
-| Cleaner fish: tidy-up agent | Which agent the fish starts when you ask it to tidy up |
-| Cleaner fish: tidy-up model | `auto`, `default` or a model id of that agent |
-| Cleaner fish: tidy-up workspace | Where the tidy-up agent runs; empty picks a folder workspace |
-| Notify me | A desktop notification when an agent needs you (off by default) |
-| Demo pod | Made-up orcas instead of your real agents |
+| Setting | Default | What it does |
+|---|---|---|
+| Show name tags | on | A tag with the agent's name under each orca |
+| Motion | Full | Full, Calm or Off |
+| Time of day | on | The tank follows your clock: sun, warm light at dawn and dusk, moon and stars at night |
+| Thoughts and guests | on | Thought bubbles and the odd visitor; switch off for a quieter tank |
+| Cleaner fish | on | The small fish that points out what needs tidying; switch off to send it away |
+| Cleaner fish: memory warning | 5 | Below which share of free memory the fish warns, in percent |
+| Cleaner fish: tidy-up agent | `claude` | Which agent the fish starts when you ask it to tidy up |
+| Cleaner fish: tidy-up model | `auto` | `auto`, `default` or a model id of that agent |
+| Cleaner fish: tidy-up workspace | empty | Where the tidy-up agent runs; empty picks a folder workspace |
+| Notify me | off | A desktop notification when an agent needs you (off by default) |
+| Demo pod | off | Made-up orcas instead of your real agents |
 
 ## Families
 
@@ -124,21 +143,20 @@ is doing and for how long.
 | `workspace:write` | Only to focus the terminal of an orca you click; it opens, renames and runs nothing else |
 | `terminal:send` | Only when you click "Restart" on the cleaner fish: it types the program's quit command into that one terminal |
 | `agent:launch` | Only for that same click: it takes the session up again in a new terminal |
-| `storage:own` | Remember the status bar language |
+| `storage:own` | Remember the status bar language, the cleaner fish's notes you waved away, and the program version each session began under |
 | `settings:own` | Its own settings |
 | `notifications:show` | Only for the optional "Notify me" setting, which is off by default |
 
 It runs a worker (`trusted-worker`) because the status bar and the all-workspaces view need
-one. It makes no network requests and reads no terminal text.
+one. A worker is a program of its own with your user account's rights, so here is all it does
+outside Orca's plugin interface, and only for the cleaner fish:
 
-## Settings
+- it reads how much memory and disk space is free,
+- it asks the installed agent programs for their version (`claude --version` and the like),
+- on your click it runs `orca agent launch` to start the tidy-up bot.
 
-| Setting | Default | Effect |
-|---|---|---|
-| Show name tags | on | Show each orca's name |
-| Motion | Full | Full, Calm or Off |
-| Demo pod | off | Show made-up orcas instead of your real agents |
-| Notify me | off | Desktop notification when an agent needs you |
+It makes no network requests and reads no terminal text. With the cleaner fish switched off
+none of the three happens.
 
 ## Develop
 

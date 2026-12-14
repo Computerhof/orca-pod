@@ -362,7 +362,7 @@ test('a helper without a terminal is in the pod while it works, and gone when it
   await worker.deactivate()
 })
 
-test('the cleaner fish reports a machine short of disk and starts a tidy-up agent on request', async () => {
+test('the cleaner fish reports a machine short of disk and starts a tidy-up chat on request', async () => {
   const GB = 1024 ** 3
   main.PROBE.read = async () => ({
     memFree: 16 * GB,
@@ -370,20 +370,13 @@ test('the cleaner fish reports a machine short of disk and starts a tidy-up agen
     diskFree: 4 * GB,
     diskTotal: 500 * GB
   })
+  const launched: Parameters<typeof main.LAUNCH.run>[0][] = []
+  main.LAUNCH.run = async (request) => {
+    launched.push(request)
+  }
   const mock = host()
   mock.respond('workspace.readContext', { workspaceId: 'w1', branch: 'main', displayName: 'shop', terminals: [] })
-  mock.respond('agent.launch', { terminalId: 't9' })
   const worker = await mountWorker(main, { host: mock, events: EVENTS })
-  const launch1 = {
-    agent: 'claude',
-    workspaceId: 'w1',
-    workspaceKind: 'worktree' as const,
-    command: 'claude',
-    env: {}
-  }
-  // A launch that is not the fish's own passes untouched.
-  const foreign = await worker.hooks.fire('agent.launch.before', launch1)
-  assert.equal(foreign.kind === 'continue' && foreign.event.command, 'claude')
   const care = (await worker.request('pod.care', {})) as {
     findings: { kind: string; key: string | null; free?: number }[]
     canTidy: boolean
@@ -394,18 +387,53 @@ test('the cleaner fish reports a machine short of disk and starts a tidy-up agen
     [['disk', null, 4 * GB]]
   )
   assert.equal(care.canTidy, true)
-  if (care.canTidy) {
-    const tidy = (await worker.request('pod.tidy', { kind: 'disk' })) as { started: boolean }
-    assert.equal(tidy.started, true)
-    const [launch] = mock.callsOf('agent.launch') as { workspaceId: string; agent: string; prompt: string }[]
-    // No folder workspace and none named: the focused one.
-    assert.equal(launch?.workspaceId, 'w1')
-    assert.deepEqual(mock.callsOf('terminal.focus'), [])
-    assert.equal(launch?.agent, 'claude')
-    assert.ok(launch?.prompt.includes('4.0 GB'))
-    assert.ok(/nothing without my explicit consent/.test(launch?.prompt ?? ''))
+  const tidy = (await worker.request('pod.tidy', { kind: 'disk' })) as { started: boolean }
+  assert.equal(tidy.started, true)
+  assert.equal(launched.length, 1)
+  // No home of its own and none named: the focused workspace, with the mid-size model.
+  assert.equal(launched[0]?.place.id, 'w1')
+  assert.equal(launched[0]?.place.path, '/shop')
+  assert.equal(launched[0]?.agent, 'claude')
+  assert.equal(launched[0]?.model, 'sonnet')
+  assert.ok(launched[0]?.prompt.includes('4.0 GB'))
+  assert.ok(/nothing without my explicit consent/.test(launched[0]?.prompt ?? ''))
+  // The plugin interface itself starts nothing.
+  assert.deepEqual(mock.callsOf('agent.launch'), [])
+
+  // A launch that fails is said, not hidden.
+  main.LAUNCH.run = async () => {
+    throw new Error('no cli')
   }
+  const failed = (await worker.request('pod.tidy', { kind: 'disk' })) as { started: boolean }
+  assert.equal(failed.started, false)
   assert.deepEqual(worker.refusals, [])
+  await settle()
+  await worker.deactivate()
+})
+
+test('subagents that work on after their agent finished show as its crew', async () => {
+  const mock = host()
+  const worker = await mountWorker(main, { host: mock, events: EVENTS })
+  const event = {
+    workspaceId: 'w1',
+    paneKey: 'p1',
+    terminalId: 't1',
+    state: 'working' as const,
+    receivedAt: 50,
+    mainAgent: { state: 'done' as const, stateStartedAt: 40 }
+  }
+  await worker.emit('agent.status.changed', event)
+  let pod = (await worker.request('pod.get', {})) as PodSnapshot
+  assert.equal(pod.agents[0]?.state, 'working')
+  assert.equal(pod.agents[0]?.crew, true)
+  // The agent itself works again: no word on subagents any more.
+  await worker.emit('agent.status.changed', {
+    ...event,
+    receivedAt: 60,
+    mainAgent: { state: 'working' as const, stateStartedAt: 60 }
+  })
+  pod = (await worker.request('pod.get', {})) as PodSnapshot
+  assert.equal(pod.agents[0]?.crew, undefined)
   await settle()
   await worker.deactivate()
 })

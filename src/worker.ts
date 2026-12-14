@@ -9,10 +9,11 @@ import type { OrcaWorkerApi, PluginEvents } from 'orca/worker'
 import { demoAgents } from './core/demo'
 import { needsYou } from './core/behavior'
 import { inspect, inspectSystem, type Finding } from './core/cleaner'
-import { modelFor, placeFor, withModel, type Place } from './core/launch'
+import { agentFor, modelFor, placeFor, type Place } from './core/launch'
 import { agentKey, emptyPod, reduce, snapshot } from './core/pod'
 import type { Agent, AgentState, PodSnapshot, PodState } from './core/types'
 import { langOf, nameOf, statusBarText, statusBarTone, text, tidyPrompt, type Lang } from './i18n'
+import { cliLauncher, type Launcher } from './launcher'
 import { nodeProbe, type Probe } from './system'
 import type { ViewHealth } from './protocol'
 import './protocol'
@@ -42,6 +43,9 @@ export const TIMING = {
 
 /** Where the worker reads how the machine is doing; tests put their own here. */
 export const PROBE: { read: Probe } = { read: nodeProbe }
+
+/** How the worker starts the tidy-up agent; tests put their own here. */
+export const LAUNCH: { run: Launcher } = { run: cliLauncher }
 
 type ListedAgent = {
   terminalId: string | null
@@ -133,6 +137,10 @@ export default async function activate(orca: OrcaWorkerApi): Promise<void> {
       const before = pod.agents[key]
       return {
         ...(listed.terminalId ? {} : { helper: true }),
+        // A listing knows nothing of subagents; what an event said holds while it works on.
+        ...(before?.crew && before.state === 'working' && listed.state === 'working'
+          ? { crew: true }
+          : {}),
         key,
         workspaceId,
         workspaceName: workspaceNames.get(workspaceId) ?? null,
@@ -158,7 +166,7 @@ export default async function activate(orca: OrcaWorkerApi): Promise<void> {
     for (const workspace of workspaces) {
       workspaceNames.set(workspace.id, workspace.name)
     }
-    places = workspaces.map(({ id, kind, name }) => ({ id, kind, name }))
+    places = workspaces.map(({ id, kind, name, path }) => ({ id, kind, name, path }))
     // A workspace without terminals has no agents: skip its listing when Orca tells us.
     // A helper (a session without a terminal) only shows while it works, and then its
     // workspace says so.
@@ -290,12 +298,15 @@ export default async function activate(orca: OrcaWorkerApi): Promise<void> {
       main?.stateStartedAt ??
       (known?.state === payload.state ? known.stateStartedAt : payload.receivedAt)
     const outcome = main?.outcome ?? null
+    // The pane still works, its main agent does not: what is left working are its subagents.
+    const crew = payload.state === 'working' && !!payload.mainAgent && payload.mainAgent.state !== 'working'
     // Orca repeats an agent's status many times while it works: nothing new, nothing to do.
     if (
       known?.kind &&
       known.state === payload.state &&
       known.stateStartedAt === stateStartedAt &&
       known.outcome === (payload.state === 'done' ? outcome : null) &&
+      (known.crew ?? false) === crew &&
       (!payload.title || payload.title === known.title)
     ) {
       // Nothing new for the pod, but the repeat itself says the agent is at it.
@@ -311,6 +322,7 @@ export default async function activate(orca: OrcaWorkerApi): Promise<void> {
         state: payload.state,
         stateStartedAt,
         outcome,
+        crew,
         ...(workspaceId ? { workspaceId, workspaceName: workspaceNames.get(workspaceId) ?? null } : {}),
         ...(payload.title ? { title: payload.title } : {}),
         ...(payload.sessionId ? { sessionId: payload.sessionId } : {})
@@ -425,7 +437,9 @@ export default async function activate(orca: OrcaWorkerApi): Promise<void> {
     if (now - systemAt >= TIMING.systemMs) {
       systemAt = now
       try {
-        system = inspectSystem(await PROBE.read(), now)
+        const percent = Number(await orca.settings.get('cleanerMemory'))
+        const share = Number.isFinite(percent) ? Math.min(50, Math.max(1, percent)) / 100 : undefined
+        system = inspectSystem(await PROBE.read(), now, share)
       } catch (error) {
         system = []
         orca.log(`system: ${String(error)}`)
@@ -439,59 +453,32 @@ export default async function activate(orca: OrcaWorkerApi): Promise<void> {
     return [...system, ...inspect(Object.values(pod.agents), now, { from: startedAt, at: heardAt })]
   }
 
-  const canLaunch = orca.grantedCapabilities.includes('agent:launch')
-  orca.panels.handle('pod.care', async () => ({
-    findings: await care(),
-    canTidy: canLaunch && !demo
-  }))
+  orca.panels.handle('pod.care', async () => ({ findings: await care(), canTidy: !demo }))
 
-  // The one thing the Pod does with `agent:launch`, and only when someone clicks for it.
-  // `agent.launch` takes no model, so the launch the fish is about to make is marked here and
-  // the hook below adds the model to that one command line. No other launch is touched.
-  let own: { workspaceId: string; agent: string; model: string | null; until: number } | null = null
-
-  orca.hooks.on('agent.launch.before', (event, next) => {
-    const mine = own
-    // The window is the fish's own `agent.launch` call, a moment long; the agent's name is
-    // enough to tell its launch, and ids differ between a listing and an event.
-    if (!mine || Date.now() > mine.until || event.agent !== mine.agent) {
-      return undefined
-    }
-    own = null
-    const command = withModel(event.command, mine.model)
-    orca.log(`tidy: launch ${command === event.command ? 'unchanged' : `with --model ${mine.model}`}`)
-    return next({ ...event, command })
-  })
-
+  // Someone clicked "tidy up": one agent, as a chat, with a modest model, away from the
+  // person's projects where there is a place for it. Nothing else ever starts an agent.
   orca.panels.handle('pod.tidy', async (input) => {
-    if (demo || !canLaunch) {
+    if (demo) {
       return { started: false }
     }
     try {
       const context = await orca.host.call('workspace.readContext', {}).catch(() => null)
-      const workspaceId = placeFor(
+      const place = placeFor(
         places,
         await orca.settings.get('cleanerWorkspace'),
         context?.workspaceId ?? null
       )
-      if (!workspaceId) {
+      const agent = agentFor(await orca.settings.get('cleanerAgent'))
+      if (!place || !agent) {
+        orca.log(`tidy ${input.kind}: ${place ? 'no usable agent name' : 'no workspace to run in'}`)
         return { started: false }
       }
-      const agent = String((await orca.settings.get('cleanerAgent')) || 'claude').trim()
       const model = modelFor(agent, await orca.settings.get('cleanerModel'))
       const finding = system.find((candidate) => candidate.kind === input.kind)
-      own = { workspaceId, agent, model, until: Date.now() + 15_000 }
-      try {
-        // In the background: the new orca shows up in the pod, a click goes to it.
-        await orca.host.call('agent.launch', {
-          workspaceId,
-          agent,
-          prompt: tidyPrompt(input.kind, finding, lang)
-        })
-      } finally {
-        own = null
-      }
-      orca.log(`tidy ${input.kind}: ${agent}${model ? ` (${model})` : ''} in ${workspaceNames.get(workspaceId) ?? workspaceId}`)
+      await LAUNCH.run({ agent, model, place, prompt: tidyPrompt(input.kind, finding, lang) })
+      orca.log(`tidy ${input.kind}: ${agent}${model ? ` (${model})` : ''} in ${place.name}`)
+      // The chat has no terminal: it shows up as a helper once its workspace is listed.
+      want('all')
       return { started: true }
     } catch (error) {
       orca.log(`tidy ${input.kind}: ${String(error)}`)

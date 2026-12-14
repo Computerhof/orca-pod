@@ -1374,6 +1374,25 @@ export class Tank {
       if (actor.lunge >= 0) {
         x += side * Math.sin((Math.PI * actor.lunge) / LUNGE_SECONDS) * length * 0.42
       }
+      // Subagents still at work: a calf keeps at the orca's side.
+      if (actor.agent.crew && !pose && !distant && !actor.leaving) {
+        const small = Math.round(length * 0.4)
+        const color = vendorOf(actor.agent.kind).color
+        const calf = this.cached(`o|${actor.look.seed}|${color}|${small}|false|false`, () =>
+          orcaSprite(
+            { look: actor.look, color, length: small, ratio: this.ratio, glow: false, faded: false },
+            p
+          )
+        )
+        ctx.save()
+        ctx.translate(
+          x - side * length * 0.42,
+          y + length * 0.2 + Math.sin(t * 1.6 + actor.phase) * 3
+        )
+        ctx.scale(across, 1)
+        this.blit(calf, actor.beat * 1.4 + actor.phase, moving ? small * 0.03 : 0)
+        ctx.restore()
+      }
       // The tail beats with the speed; lying on the floor it does not beat at all.
       const beating =
         !moving || actor.behavior.pose === 'lie'

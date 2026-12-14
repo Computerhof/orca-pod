@@ -7,4 +7,24 @@ declare module 'node:os' {
 
 declare module 'node:fs/promises' {
   export function statfs(path: string): Promise<{ bsize: number; blocks: number; bavail: number }>
+  export function access(path: string): Promise<void>
+}
+
+declare module 'node:path' {
+  export function join(...parts: string[]): string
+  export const delimiter: string
+}
+
+declare module 'node:child_process' {
+  export function execFile(
+    file: string,
+    args: readonly string[],
+    options: { timeout?: number; windowsHide?: boolean; maxBuffer?: number },
+    callback: (error: Error | null, stdout: string, stderr: string) => void
+  ): unknown
+}
+
+declare const process: {
+  readonly platform: string
+  readonly env: Readonly<Record<string, string | undefined>>
 }

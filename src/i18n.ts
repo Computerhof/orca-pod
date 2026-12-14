@@ -35,9 +35,9 @@ const TEXT = {
       failed: 'Der Bot ließ sich nicht starten.',
       prompt: {
         memory: (free: string, total: string) =>
-          `Der Arbeitsspeicher dieses Rechners ist knapp: ${free} von ${total} frei. Finde heraus, welche Prozesse am meisten belegen und welche davon entbehrlich sind (vergessene Dev-Server, Build-Prozesse, verwaiste Node- oder Docker-Prozesse). Beende nichts ohne meine ausdrückliche Zustimmung: Lege mir zuerst eine Liste mit Belegung und Empfehlung vor.`,
+          `Der Arbeitsspeicher dieses Rechners ist knapp: ${free} von ${total} frei. Finde heraus, welche Prozesse am meisten belegen und welche davon entbehrlich sind (vergessene Dev-Server, Build-Prozesse, verwaiste Node- oder Docker-Prozesse). Wenn die Orca-Kommandozeile da ist, zeigt \`orca diagnostics memory\`, was Orca und seine Terminals belegen. Beende nichts ohne meine ausdrückliche Zustimmung: Lege mir zuerst eine Liste mit Belegung und Empfehlung vor.`,
         disk: (free: string, total: string) =>
-          `Der Plattenplatz dieses Rechners ist knapp: ${free} von ${total} frei. Finde heraus, was am meisten Platz belegt und entbehrlich ist (alte Git-Worktrees, node_modules, Build-Ordner, Caches, temporäre Dateien, Docker-Images). Lösche nichts ohne meine ausdrückliche Zustimmung: Lege mir zuerst eine Liste mit Größe und Empfehlung vor.`
+          `Der Plattenplatz dieses Rechners ist knapp: ${free} von ${total} frei. Finde heraus, was am meisten Platz belegt und entbehrlich ist (alte Git-Worktrees, node_modules, Build-Ordner, Caches, temporäre Dateien, Docker-Images). Wenn die Orca-Kommandozeile da ist, zeigt \`orca workspace cleanup preview\`, welche Workspaces Orcas Aufräumregeln entfernen würden (nur die Vorschau, nicht ausführen). Lösche nichts ohne meine ausdrückliche Zustimmung: Lege mir zuerst eine Liste mit Größe und Empfehlung vor.`
       },
       stale: (name: string, time: string) => `${name} ist seit ${time} fertig und noch offen`,
       go: 'Hin',
@@ -51,6 +51,7 @@ const TEXT = {
       success: 'fertig',
       failure: 'gescheitert',
       helper: 'Helfer',
+      crew: 'Subagenten arbeiten noch',
       ended: 'ruht'
     }
   },
@@ -77,9 +78,9 @@ const TEXT = {
       failed: 'The bot could not be started.',
       prompt: {
         memory: (free: string, total: string) =>
-          `This machine is short of memory: ${free} of ${total} free. Find out which processes use the most and which of them can go (forgotten dev servers, build processes, orphaned Node or Docker processes). End nothing without my explicit consent: first show me a list with usage and a recommendation.`,
+          `This machine is short of memory: ${free} of ${total} free. Find out which processes use the most and which of them can go (forgotten dev servers, build processes, orphaned Node or Docker processes). If the Orca command line is there, \`orca diagnostics memory\` shows what Orca and its terminals use. End nothing without my explicit consent: first show me a list with usage and a recommendation.`,
         disk: (free: string, total: string) =>
-          `This machine is short of disk space: ${free} of ${total} free. Find out what uses the most space and can go (old Git worktrees, node_modules, build folders, caches, temporary files, Docker images). Delete nothing without my explicit consent: first show me a list with sizes and a recommendation.`
+          `This machine is short of disk space: ${free} of ${total} free. Find out what uses the most space and can go (old Git worktrees, node_modules, build folders, caches, temporary files, Docker images). If the Orca command line is there, \`orca workspace cleanup preview\` shows which workspaces Orca's cleanup rules would remove (the preview only, do not run them). Delete nothing without my explicit consent: first show me a list with sizes and a recommendation.`
       },
       stale: (name: string, time: string) => `${name} finished ${time} ago and is still open`,
       go: 'Go',
@@ -93,6 +94,7 @@ const TEXT = {
       success: 'done',
       failure: 'failed',
       helper: 'helper',
+      crew: 'subagents still at work',
       ended: 'resting'
     }
   }
@@ -185,6 +187,9 @@ export function cardOf(agent: Agent, now: number, lang: Lang): string {
   const facts = [vendorOf(agent.kind).label, t.state[stateTone(agent)]]
   if (agent.helper) {
     facts.push(t.state.helper)
+  }
+  if (agent.crew) {
+    facts.push(t.state.crew)
   }
   facts.push(since(agent.stateStartedAt, now))
   lines.push(facts.join(' · '))

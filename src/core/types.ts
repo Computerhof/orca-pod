@@ -28,6 +28,10 @@ export type Agent = {
   /** An agent without a terminal: a session Orca runs by itself (a bot, a dispatched chat).
    *  A helper is in the pod only while it has something to do. */
   helper?: boolean
+  /** Its subagents are still at work although the agent itself has finished its turn. Orca
+   *  tells no more about subagents than that: not how many, and nothing while the agent
+   *  itself works. */
+  crew?: boolean
 }
 
 /** A status change: what an event knows. Missing fields keep the agent's earlier value. */

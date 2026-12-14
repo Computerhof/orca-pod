@@ -16,8 +16,7 @@
     { "kind": "workspace:write" },
     { "kind": "storage:own" },
     { "kind": "settings:own" },
-    { "kind": "notifications:show" },
-    { "kind": "agent:launch" }
+    { "kind": "notifications:show" }
   ],
   "contributes": {
     "panels": [
@@ -56,7 +55,6 @@
       { "on": "workspace.created" },
       { "on": "workspace.removed" }
     ],
-    "hooks": [{ "event": "agent.launch.before" }],
     "statusBarItems": [
       {
         "id": "pod",
@@ -112,6 +110,13 @@
         "default": true
       },
       {
+        "key": "cleanerMemory",
+        "title": "Cleaner fish: memory warning",
+        "description": "Warn when less than this share of the memory is free, in percent.",
+        "type": "integer",
+        "default": 5
+      },
+      {
         "key": "cleanerAgent",
         "title": "Cleaner fish: tidy-up agent",
         "description": "The agent the cleaner fish starts when you ask it to tidy up (claude, codex, ...).",
@@ -128,7 +133,7 @@
       {
         "key": "cleanerWorkspace",
         "title": "Cleaner fish: tidy-up workspace",
-        "description": "The name of the workspace the tidy-up agent runs in. Empty: a folder workspace if you have one, else the one you are in.",
+        "description": "The name of the workspace the tidy-up agent runs in. Empty: a folder workspace named Putzerfisch, Cleaner fish or Funroller if you have one, else the one you are in.",
         "type": "string",
         "default": ""
       }

@@ -12,11 +12,11 @@ All notable changes to this project are listed here. The format follows
   gave no sign of life for 45 minutes, or finished over a day ago. Click it for the list, with
   a way to each agent. New setting "Cleaner fish" to send it away.
 - The cleaner fish watches the machine too: short of memory or disk space, it says so and
-  offers a tidy-up bot, an agent that looks into it and proposes what can go. New capability
-  `agent:launch`, used only for that click; new setting "Cleaner fish: tidy-up agent".
-- The tidy-up bot starts with a mid-size model (Claude: `sonnet`) instead of your default, in
-  the background, and in a folder workspace rather than the project you are in. Settings for
-  the model and the workspace; a hook on `agent.launch.before` adds the model to that launch.
+  offers a tidy-up bot, an agent that looks into it and proposes what can go. The bot starts
+  as a chat through Orca's command line, with a mid-size model (Claude: `sonnet`) and in a
+  folder workspace named after the fish if there is one. Settings for the memory threshold,
+  the agent, the model and the workspace.
+- Subagents: a calf at the side of an orca whose subagents work on after it finished.
 - Families: the agents of one workspace keep together, side by side at rest and on one side
   of the tank when they hunt.
 - A card over an orca: rest the pointer on it and see its name, workspace, maker, state and how

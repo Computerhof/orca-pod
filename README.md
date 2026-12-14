@@ -27,6 +27,7 @@ seal on an ice floe, a jellyfish. Orcas that finished long ago drift small in th
 | Motion | Full, Calm or Off |
 | Thoughts and guests | Thought bubbles and the odd visitor; switch off for a quieter tank |
 | Cleaner fish | The small fish that points out what needs tidying; switch off to send it away |
+| Cleaner fish: memory warning | Below which share of free memory the fish warns, in percent |
 | Cleaner fish: tidy-up agent | Which agent the fish starts when you ask it to tidy up |
 | Cleaner fish: tidy-up model | `auto`, `default` or a model id of that agent |
 | Cleaner fish: tidy-up workspace | Where the tidy-up agent runs; empty picks a folder workspace |
@@ -48,7 +49,7 @@ When it finds something it swims to that orca and carries an amber mark with a n
 | An agent that waits for you | A question open for more than an hour |
 | An agent that may hang | Working, but no sign of life for 45 minutes |
 | An agent left lying around | Finished more than a day ago, its terminal still open |
-| A machine short of memory | Less than 8 % of the memory free |
+| A machine short of memory | Less than 5 % of the memory free (a setting) |
 | A machine short of disk space | Less than 5 % or less than 10 GB free where your home folder is |
 
 Click the fish for the list. "Go" takes you to the agent, "Done" waves the note away until
@@ -56,24 +57,33 @@ that agent changes state (for the machine: until the next day).
 
 For the machine the fish offers a "Tidy-up bot": an agent asked to find out what uses the
 memory or the space and to propose what can go. It is told to delete or end nothing without
-your consent. It starts in the background and shows up in the pod like any other orca; click
-it to go there. Nothing starts unless you click; the machine is measured only while a Pod view
-is open, at most every five minutes.
+your consent. It starts as a chat, not as a terminal, so nothing opens in your project; in the
+pod it shows up as a helper. Nothing starts unless you click; the machine is measured only
+while a Pod view is open, at most every five minutes.
 
-Three settings say how the bot starts:
+Four settings say when the fish warns and how the bot starts:
 
+- **Memory warning** (5 by default): warn when less than this percentage of the memory is free.
 - **Agent** (`claude` by default): any agent your Orca can start.
 - **Model** (`auto` by default): tidying up needs no flagship model. `auto` takes a mid-size
   model where the agent's CLI has a stable name for one (Claude: `sonnet`) and the agent's own
   default otherwise; `default` always takes the agent's default; anything else is passed on as
-  `--model <id>`, so use an id your agent knows.
+  the model id, so use one your agent knows.
 - **Workspace** (empty by default): the name of the workspace the bot runs in. Left empty it
-  takes a folder workspace if you have one, so it stays out of your projects, and the
-  workspace you are in otherwise.
+  takes a folder workspace named "Putzerfisch", "Cleaner fish" or "Funroller" if you have one
+  (give the fish a home of its own that way), and the workspace you are in otherwise.
 
-Orca's plugin interface starts agents without a model, so the Pod listens for agent launches
-(`agent.launch.before`) and adds `--model` to the one launch it just asked for. It leaves every
-other launch as it is.
+Orca's plugin interface starts agents only as terminals and without a model. The Pod's worker
+therefore runs Orca's own command line for this one thing: `orca agent launch --surface chat`,
+with `--model` where there is one. It needs the `orca` command on the PATH; without it the fish
+says the bot could not be started.
+
+## Subagents
+
+Orca tells a plugin little about subagents: only that a terminal still works although its
+agent has finished its turn. While that is so, a calf keeps at that orca's side, and its card
+says "subagents still at work". How many there are, and subagents that run while the agent
+itself works, Orca does not tell.
 
 ## Helpers
 
@@ -100,7 +110,6 @@ is doing and for how long.
 | `agent:read` | List agents and hear status changes |
 | `workspace:read` | List all workspaces and hear them open and close |
 | `workspace:write` | Only to focus the terminal of an orca you click; it opens, renames and runs nothing else |
-| `agent:launch` | Only when you click "Tidy-up bot" on the cleaner fish: it starts that one agent |
 | `storage:own` | Remember the status bar language |
 | `settings:own` | Its own settings |
 | `notifications:show` | Only for the optional "Notify me" setting, which is off by default |

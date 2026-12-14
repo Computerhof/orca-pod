@@ -38,7 +38,7 @@ export const FORGOTTEN_AFTER = HOUR
 export const STUCK_AFTER = 45 * MINUTE
 export const STALE_AFTER = DAY
 /** Short of memory below this share of the total. */
-export const MEMORY_SHARE = 0.08
+export const MEMORY_SHARE = 0.05
 /** Short of disk below this share of the total, or below this many bytes. */
 export const DISK_SHARE = 0.05
 export const DISK_BYTES = 10 * GB
@@ -90,10 +90,14 @@ export function inspect(
 }
 
 /** What the machine is short of. Waving one away lasts for the day. */
-export function inspectSystem(sample: SystemSample, now: number): Finding[] {
+export function inspectSystem(
+  sample: SystemSample,
+  now: number,
+  memoryShare: number = MEMORY_SHARE
+): Finding[] {
   const day = Math.floor(now / DAY)
   const findings: Finding[] = []
-  if (sample.memTotal > 0 && sample.memFree < sample.memTotal * MEMORY_SHARE) {
+  if (sample.memTotal > 0 && sample.memFree < sample.memTotal * memoryShare) {
     findings.push({
       id: `memory:${day}`,
       kind: 'memory',

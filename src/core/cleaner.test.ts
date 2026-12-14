@@ -82,14 +82,17 @@ test('a helper that finished is not something to tidy', () => {
 test('the machine is short when little memory or disk is left', () => {
   const fine = { memFree: 8 * GB, memTotal: 32 * GB, diskFree: 200 * GB, diskTotal: 1000 * GB }
   assert.deepEqual(inspectSystem(fine, 0), [])
-  const short = inspectSystem({ ...fine, memFree: 2 * GB, diskFree: 9 * GB }, 0)
+  const short = inspectSystem({ ...fine, memFree: 1 * GB, diskFree: 9 * GB }, 0)
   assert.deepEqual(
     short.map((f) => [f.kind, f.key, f.free]),
     [
-      ['memory', null, 2 * GB],
+      ['memory', null, 1 * GB],
       ['disk', null, 9 * GB]
     ]
   )
+  // The share is the person's to choose.
+  assert.equal(inspectSystem({ ...fine, memFree: 3 * GB }, 0).length, 0)
+  assert.equal(inspectSystem({ ...fine, memFree: 3 * GB }, 0, 0.1).length, 1)
   // A small disk that is nearly full by share.
   assert.equal(inspectSystem({ ...fine, diskFree: 40 * GB }, 0).length, 1)
   // A probe that could not read a value says nothing about it.

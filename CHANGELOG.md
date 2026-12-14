@@ -12,6 +12,11 @@ All notable changes to this project are listed here. The format follows
   dawn and dusk, and moon and stars at night. The sky is repainted every quarter of an hour,
   nothing more. New setting "Time of day".
 - Kelp sways in the current; a wide tank grows more of it.
+- By day a dark theme's sky turns blue.
+
+### Fixed
+
+- A second click on "Tidy-up bot" started a second bot.
 
 ## [0.3.0] - 2026-12-14
 

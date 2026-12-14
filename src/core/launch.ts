@@ -31,7 +31,7 @@ export function modelFor(agent: string, setting: unknown): string | null {
 export type Place = { id: string; kind: string; name: string; path?: string }
 
 /** A folder workspace with one of these names is the fish's own home. */
-const HOMES = ['putzerfisch', 'cleaner fish', 'cleaner', 'funroller']
+const HOMES = ['putzerfisch', 'cleaner fish', 'cleaner', 'pod']
 
 /** Where the tidy-up agent runs. The machine is its subject, not a project: the workspace the
  *  person named, else a folder workspace named after the fish, else (there is nothing better)

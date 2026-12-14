@@ -1,9 +1,12 @@
 {
   "manifestVersion": 2,
-  "id": "funroller",
-  "name": "Funroller",
-  "version": "0.3.0",
-  "description": "The Pod: every running agent is an orca in an aquarium. Watch them hunt, doze, breach and nudge the glass when they need you.",
+  "id": "pod",
+  "name": "Pod",
+  "version": "0.4.0",
+  "description": "Every running agent is an orca in an aquarium. Watch them hunt, doze, breach and nudge the glass when they need you.",
+  "author": { "name": "Computerhof" },
+  "license": "MIT",
+  "repository": "https://github.com/Computerhof/orca-pod",
   "engines": {
     "orca": ">=1.4.259"
   },
@@ -46,8 +49,8 @@
     ],
     "commands": [
       {
-        "id": "funroller.sidebar.toggle",
-        "title": "Funroller: Toggle the sidebar with the Pod",
+        "id": "pod.sidebar.toggle",
+        "title": "Pod: Toggle the sidebar",
         "action": "sidebar.right.toggle"
       }
     ],
@@ -62,8 +65,8 @@
         "id": "pod",
         "text": "Pod",
         "icon": "activity",
-        "tooltip": "Funroller Pod",
-        "command": "funroller.sidebar.toggle"
+        "tooltip": "Pod",
+        "command": "pod.sidebar.toggle"
       }
     ],
     "settings": [
@@ -142,7 +145,7 @@
       {
         "key": "cleanerWorkspace",
         "title": "Cleaner fish: tidy-up workspace",
-        "description": "The name of the workspace the tidy-up agent runs in. Empty: a folder workspace named Putzerfisch, Cleaner fish or Funroller if you have one, else the one you are in.",
+        "description": "The name of the workspace the tidy-up agent runs in. Empty: a folder workspace named Putzerfisch, Cleaner fish or Pod if you have one, else the one you are in.",
         "type": "string",
         "default": ""
       }

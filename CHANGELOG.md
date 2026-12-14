@@ -6,6 +6,8 @@ All notable changes to this project are listed here. The format follows
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-14
+
 ### Added
 
 - Time of day: the tank follows your clock, with a sun that crosses the sky, warm light at
@@ -16,6 +18,11 @@ All notable changes to this project are listed here. The format follows
 
 ### Changed
 
+- The plugin is now called Pod (id `pod`); "Funroller" was a working name. The command is
+  `pod.sidebar.toggle`, and the cleaner fish looks for a folder workspace named "Pod" where it
+  looked for "Funroller". An installed "Funroller" does not update to it: install Pod and
+  remove the old one.
+- MIT license.
 - Needs Orca 1.4.259 or newer (the restart uses calls that came with it).
 - README: how to install, pictures of the demo pod, and all the worker does outside Orca's
   plugin interface.

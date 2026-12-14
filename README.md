@@ -1,8 +1,7 @@
-# Funroller
+# Pod
 
-An [Orca](https://github.com/stablyai/orca) plugin that makes watching agents work less dull.
-
-**The Pod:** every running agent is an orca in an aquarium. They hunt while the agent works,
+An [Orca](https://github.com/stablyai/orca) plugin that makes watching agents work less dull:
+every running agent is an orca in an aquarium. They hunt while the agent works,
 snap a fish whenever the agent shows a sign of life, dart to the glass, knock and stand up to
 look for you when it needs you, breach when it finishes and sink to the floor when it fails.
 They think out loud now and then, watch each other jump, and get the odd visitor: a boat, a
@@ -10,16 +9,15 @@ seal on an ice floe, a jellyfish. Orcas that finished long ago drift small in th
 
 ![The Pod in an editor tab, with the demo pod](media/pod-tab.png)
 
-> Status: `0.3.0`, an early version. It needs Orca 1.4.259 or newer and is tested on
+> Status: `0.4.0`, an early version. It needs Orca 1.4.259 or newer and is tested on
 > Windows; macOS and Linux are untested.
 
 ## Install
 
-Funroller is not in a catalog yet. Install it from a copy of this repository:
+Pod is not in a catalog yet. Install it from this repository:
 
 ```sh
-git clone <this repository>
-orca plugin install ./orca-funroller
+orca plugin install Computerhof/orca-pod
 ```
 
 Orca then lists what the plugin may do and prints the command that approves it; the table
@@ -101,7 +99,7 @@ Four settings say when the fish warns and how the bot starts:
   default otherwise; `default` always takes the agent's default; anything else is passed on as
   the model id, so use one your agent knows.
 - **Workspace** (empty by default): the name of the workspace the bot runs in. Left empty it
-  takes a folder workspace named "Putzerfisch", "Cleaner fish" or "Funroller" if you have one
+  takes a folder workspace named "Putzerfisch", "Cleaner fish" or "Pod" if you have one
   (give the fish a home of its own that way), and the workspace you are in otherwise.
 
 Orca's plugin interface starts agents only as terminals and without a model. The Pod's worker
@@ -179,3 +177,7 @@ copied, the frame rate follows what is happening (30 for a breach, 12 for ambien
 none when nothing moves), and a hidden view does nothing at all.
 
 Versioning follows SemVer; changes are listed in [CHANGELOG.md](CHANGELOG.md).
+
+## License
+
+[MIT](LICENSE)

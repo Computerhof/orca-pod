@@ -54,7 +54,9 @@ export const TIMING = {
   versionsMs: 1_800_000,
   /** After asking an agent to end: how often, and how many times, to look whether it has. */
   quitPollMs: 1000,
-  quitPolls: 20
+  quitPolls: 20,
+  /** At most one tidy-up agent of a kind in this time. */
+  tidyGapMs: 60_000
 }
 
 /** Where the per-session versions are kept, so a restart of the worker forgets none. */
@@ -619,10 +621,19 @@ export default async function activate(orca: OrcaWorkerApi): Promise<void> {
 
   // Someone clicked "tidy up": one agent, as a chat, with a modest model, away from the
   // person's projects where there is a place for it. Nothing else ever starts an agent.
+  /** When a tidy-up agent of each kind was last asked for: a second click, or a second view,
+   *  must not start a second one. */
+  const tidiedAt = new Map<string, number>()
+
   orca.panels.handle('pod.tidy', async (input) => {
     if (demo) {
       return { started: false }
     }
+    if (Date.now() - (tidiedAt.get(input.kind) ?? 0) < TIMING.tidyGapMs) {
+      // The one already on its way is the answer.
+      return { started: true }
+    }
+    tidiedAt.set(input.kind, Date.now())
     try {
       const context = await orca.host.call('workspace.readContext', {}).catch(() => null)
       const place = placeFor(
@@ -644,6 +655,7 @@ export default async function activate(orca: OrcaWorkerApi): Promise<void> {
       return { started: true }
     } catch (error) {
       orca.log(`tidy ${input.kind}: ${String(error)}`)
+      tidiedAt.delete(input.kind)
       return { started: false }
     }
   })

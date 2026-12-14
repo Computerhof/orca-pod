@@ -157,6 +157,9 @@ export async function startPod(root: HTMLElement): Promise<void> {
     if (finding.kind !== 'memory' && finding.kind !== 'disk' && finding.kind !== 'dormant') {
       return
     }
+    // Starting takes a few seconds: the row says so at once, so nobody clicks twice and gets
+    // two bots.
+    row.replaceChildren(el('span', 'muted', t.cleaner.starting))
     void orca.plugin
       .request('pod.tidy', { kind: finding.kind })
       .catch(() => ({ started: false }))

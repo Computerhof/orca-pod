@@ -401,6 +401,11 @@ test('the cleaner fish reports a machine short of disk and starts a tidy-up chat
   assert.ok(/nothing without my explicit consent/.test(launched[0]?.prompt ?? ''))
   // The plugin interface itself starts nothing.
   assert.deepEqual(mock.callsOf('agent.launch'), [])
+  // A second click right after starts no second bot.
+  const again = (await worker.request('pod.tidy', { kind: 'disk' })) as { started: boolean }
+  assert.equal(again.started, true)
+  assert.equal(launched.length, 1)
+  main.TIMING.tidyGapMs = 0
 
   // A launch that fails is said, not hidden.
   main.LAUNCH.run = async () => {
@@ -408,6 +413,7 @@ test('the cleaner fish reports a machine short of disk and starts a tidy-up chat
   }
   const failed = (await worker.request('pod.tidy', { kind: 'disk' })) as { started: boolean }
   assert.equal(failed.started, false)
+  main.TIMING.tidyGapMs = 60_000
   assert.deepEqual(worker.refusals, [])
   await settle()
   await worker.deactivate()

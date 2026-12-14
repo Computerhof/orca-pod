@@ -40,6 +40,7 @@ const TEXT = {
       dormantPrompt: (n: number, names: string) =>
         `In Orca liegen ${n} Workspaces (Git-Worktrees), die seit über 30 Tagen niemand angefasst hat, darunter: ${names}. Prüfe, welche gefahrlos entfernt werden können: \`orca workspace cleanup preview\` zeigt, was Orcas Aufräumregeln entfernen würden (nur die Vorschau, nicht ausführen), und Git zeigt je Worktree uncommittete Änderungen, nicht gepushte Commits und ob der Branch gemergt ist. Entferne nichts ohne meine ausdrückliche Zustimmung: Lege mir zuerst eine Liste mit Zustand, Größe und Empfehlung vor.`,
       tidy: 'Aufräum-Bot',
+      starting: 'Bot wird gestartet …',
       restart: 'Neu starten',
       restarting: 'Wird neu gestartet …',
       notRestarted: 'Der Neustart hat nicht geklappt.',
@@ -94,6 +95,7 @@ const TEXT = {
       dormantPrompt: (n: number, names: string) =>
         `Orca holds ${n} workspaces (Git worktrees) nobody has touched for over 30 days, among them: ${names}. Check which can go safely: \`orca workspace cleanup preview\` shows what Orca's cleanup rules would remove (the preview only, do not run them), and Git shows for each worktree uncommitted changes, unpushed commits and whether its branch is merged. Remove nothing without my explicit consent: first show me a list with state, size and a recommendation.`,
       tidy: 'Tidy-up bot',
+      starting: 'Starting the bot …',
       restart: 'Restart',
       restarting: 'Restarting …',
       notRestarted: 'The restart did not work.',

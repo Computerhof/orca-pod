@@ -16,6 +16,8 @@ All notable changes to this project are listed here. The format follows
   as a chat through Orca's command line, with a mid-size model (Claude: `sonnet`) and in a
   folder workspace named after the fish if there is one. Settings for the memory threshold,
   the agent, the model and the workspace.
+- The cleaner fish notices updates: an agent at rest whose program was updated since its
+  session began still runs the old version and is named for a restart.
 - Subagents: a calf at the side of an orca whose subagents work on after it finished.
 - Families: the agents of one workspace keep together, side by side at rest and on one side
   of the tank when they hunt.

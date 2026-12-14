@@ -5,9 +5,10 @@ import { needsYou } from './behavior'
 import type { Agent } from './types'
 
 /** `forgotten`: an agent has been asking for a long time. `stuck`: one works but has given no
- *  sign of life for a long time. `stale`: one finished long ago and is still open.
+ *  sign of life for a long time. `outdated`: its program was updated since its session began,
+ *  so it still runs the old one. `stale`: one finished long ago and is still open.
  *  `memory`, `disk`: the machine is running short. */
-export type FindingKind = 'forgotten' | 'stuck' | 'stale' | 'memory' | 'disk'
+export type FindingKind = 'forgotten' | 'stuck' | 'outdated' | 'stale' | 'memory' | 'disk'
 
 export type Finding = {
   /** Stable while the finding is about the same thing: what "done" remembers. */
@@ -20,6 +21,9 @@ export type Finding = {
   /** For the machine: bytes still free, and of how many. */
   free?: number
   total?: number
+  /** For `outdated`: the version the session runs and the one installed now. */
+  runs?: string
+  installed?: string
 }
 
 /** Free memory and disk space, in bytes. */
@@ -45,7 +49,7 @@ export const DISK_BYTES = 10 * GB
 
 /** What matters most comes first: the machine, someone waiting for you, a hunter that may
  *  hang, then what merely lies around. */
-const ORDER: readonly FindingKind[] = ['memory', 'disk', 'forgotten', 'stuck', 'stale']
+const ORDER: readonly FindingKind[] = ['memory', 'disk', 'forgotten', 'stuck', 'outdated', 'stale']
 
 function about(agent: Agent, now: number, seen: Seen): Finding | null {
   const found = (kind: FindingKind, since: number): Finding => ({
@@ -119,6 +123,43 @@ export function inspectSystem(
       free: sample.diskFree,
       total: sample.diskTotal
     })
+  }
+  return findings
+}
+
+/** "2.1.346" out of whatever a program prints for `--version`; null when there is none. */
+export function parseVersion(output: string): string | null {
+  return /\d+\.\d+(\.\d+)?[\w.+-]*/.exec(output)?.[0] ?? null
+}
+
+/** A session is one agent in one terminal from start to end; a restart is a new one. */
+export function sessionOf(agent: Pick<Agent, 'key' | 'sessionId'>): string {
+  return `${agent.key}|${agent.sessionId ?? ''}`
+}
+
+/** Agents whose program was updated under them. `began` holds, per session, the version that
+ *  was installed when the session was first seen; `installed` the version per agent kind now.
+ *  Only an agent at rest is named: nobody restarts one in the middle of its work. */
+export function inspectVersions(
+  agents: readonly Agent[],
+  began: ReadonlyMap<string, string>,
+  installed: ReadonlyMap<string, string>,
+  now: number
+): Finding[] {
+  const findings: Finding[] = []
+  for (const agent of agents) {
+    const runs = began.get(sessionOf(agent))
+    const current = agent.kind ? installed.get(agent.kind) : undefined
+    if (agent.state === 'done' && !agent.helper && runs && current && runs !== current) {
+      findings.push({
+        id: `outdated:${sessionOf(agent)}:${current}`,
+        kind: 'outdated',
+        key: agent.key,
+        since: now,
+        runs,
+        installed: current
+      })
+    }
   }
   return findings
 }

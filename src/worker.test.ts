@@ -6,6 +6,8 @@ import * as main from './worker'
 const EVENTS = ['agent.status.changed', 'workspace.changed', 'workspace.created', 'workspace.removed']
 main.TIMING.delayMs = 20
 main.TIMING.minGapMs = 0
+// No test asks a real program for its version.
+main.PROBE.version = async () => null
 const settle = () => new Promise((resolve) => setTimeout(resolve, main.TIMING.delayMs + 80))
 
 function host(over: { settings?: Record<string, boolean>; agents?: unknown[] } = {}) {
@@ -434,6 +436,30 @@ test('subagents that work on after their agent finished show as its crew', async
   })
   pod = (await worker.request('pod.get', {})) as PodSnapshot
   assert.equal(pod.agents[0]?.crew, undefined)
+  await settle()
+  await worker.deactivate()
+})
+
+test('an agent at rest whose program was updated since its session began is named', async () => {
+  let version = '2.1.300'
+  main.PROBE.version = async (kind) => (kind === 'claude' ? version : null)
+  main.TIMING.versionsMs = 0
+  const mock = host({
+    agents: [{ terminalId: 't1', title: 'api-tests', agent: 'claude', state: 'done', stateStartedAt: 10, sessionId: 's1' }]
+  })
+  const worker = await mountWorker(main, { host: mock, events: EVENTS })
+  type Care = { findings: { kind: string; key: string | null; runs?: string; installed?: string }[] }
+  const outdated = async () =>
+    ((await worker.request('pod.care', {})) as Care).findings.filter((f) => f.kind === 'outdated')
+  // First sight: the session began under what is installed now.
+  assert.deepEqual(await outdated(), [])
+  version = '2.1.346'
+  assert.deepEqual(
+    (await outdated()).map((f) => [f.key, f.runs, f.installed]),
+    [['t:t1', '2.1.300', '2.1.346']]
+  )
+  main.PROBE.version = async () => null
+  main.TIMING.versionsMs = 1_800_000
   await settle()
   await worker.deactivate()
 })

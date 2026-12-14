@@ -2,9 +2,8 @@
 // a model, so this goes through Orca's own command line, which can do both. The worker only
 // knows the `Launcher` type: another way to start an agent is another function.
 import { execFile } from 'node:child_process'
-import { access } from 'node:fs/promises'
-import { delimiter, join } from 'node:path'
 import { launchArgs, type LaunchRequest } from './core/launch'
+import { onPath } from './which'
 
 export type Launcher = (request: LaunchRequest) => Promise<void>
 
@@ -15,25 +14,15 @@ async function findCli(): Promise<string> {
   if (named && !named.toLowerCase().endsWith('.cmd')) {
     return named
   }
-  const windows = process.platform === 'win32'
-  const names = windows ? ['orca.exe'] : process.platform === 'linux' ? ['orca-ide', 'orca'] : ['orca']
-  const folders = (process.env.PATH ?? process.env.Path ?? '').split(delimiter).filter(Boolean)
-  for (const name of names) {
-    for (const folder of folders) {
-      // GNOME's screen reader is called `orca` too; on Linux only Orca's own folder counts.
-      if (!windows && name === 'orca' && process.platform === 'linux' && !/orca/i.test(folder)) {
-        continue
-      }
-      const candidate = join(folder, name)
-      try {
-        await access(candidate)
-        return candidate
-      } catch {
-        // Not here; try the next folder.
-      }
-    }
+  const linux = process.platform === 'linux'
+  const names =
+    process.platform === 'win32' ? ['orca.exe'] : linux ? ['orca-ide', 'orca'] : ['orca']
+  // GNOME's screen reader is called `orca` too; on Linux only Orca's own folder counts.
+  const found = await onPath(names, (folder, name) => !(linux && name === 'orca') || /orca/i.test(folder))
+  if (!found) {
+    throw new Error('Orca command line not found on the PATH')
   }
-  throw new Error('Orca command line not found on the PATH')
+  return found
 }
 
 export const cliLauncher: Launcher = async (request) => {

@@ -110,6 +110,11 @@ test('the cleaner fish says what it found in a sentence', () => {
   const disk = { id: 'd', kind: 'disk' as const, key: null, since: 0, free: 7.4 * GB, total: 931 * GB }
   assert.equal(findingText(disk, undefined, 0, 'de'), 'Platte fast voll: 7,4 GB von 931,0 GB frei')
   assert.equal(bytes(2 * GB, 'en'), '2.0 GB')
+  const old = { id: 'o', kind: 'outdated' as const, key: 't:1', since: 0, runs: '2.1.300', installed: '2.1.346' }
+  assert.equal(
+    findingText(old, who, 0, 'de'),
+    'api-tests läuft noch mit 2.1.300, installiert ist 2.1.346: neu starten'
+  )
   assert.equal(cleanerCard(0, 'de'), 'Putzerfisch\nAlles sauber.')
   assert.equal(cleanerCard(2, 'en'), 'Cleaner fish\n2 notes')
 })

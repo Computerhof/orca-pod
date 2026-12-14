@@ -29,6 +29,8 @@ const TEXT = {
       found: (n: number) => (n === 1 ? '1 Hinweis' : `${n} Hinweise`),
       forgotten: (name: string, time: string) => `${name} wartet seit ${time} auf dich`,
       stuck: (name: string, time: string) => `${name} jagt, aber seit ${time} ohne Lebenszeichen`,
+      outdated: (name: string, runs: string, installed: string) =>
+        `${name} läuft noch mit ${runs}, installiert ist ${installed}: neu starten`,
       memory: (free: string, total: string) => `Arbeitsspeicher knapp: ${free} von ${total} frei`,
       disk: (free: string, total: string) => `Platte fast voll: ${free} von ${total} frei`,
       tidy: 'Aufräum-Bot',
@@ -72,6 +74,8 @@ const TEXT = {
       found: (n: number) => (n === 1 ? '1 note' : `${n} notes`),
       forgotten: (name: string, time: string) => `${name} has waited ${time} for you`,
       stuck: (name: string, time: string) => `${name} hunts, but gave no sign of life for ${time}`,
+      outdated: (name: string, runs: string, installed: string) =>
+        `${name} still runs ${runs}, installed is ${installed}: restart it`,
       memory: (free: string, total: string) => `Short of memory: ${free} of ${total} free`,
       disk: (free: string, total: string) => `Disk nearly full: ${free} of ${total} free`,
       tidy: 'Tidy-up bot',
@@ -147,6 +151,9 @@ export function findingText(
     return t[finding.kind](bytes(finding.free ?? 0, lang), bytes(finding.total ?? 0, lang))
   }
   const name = agent ? nameOf(agent) : 'Orca'
+  if (finding.kind === 'outdated') {
+    return t.outdated(name, finding.runs ?? '?', finding.installed ?? '?')
+  }
   return t[finding.kind](name, since(finding.since, now))
 }
 

@@ -8,13 +8,20 @@
 import type { OrcaWorkerApi, PluginEvents } from 'orca/worker'
 import { demoAgents } from './core/demo'
 import { needsYou } from './core/behavior'
-import { inspect, inspectSystem, type Finding } from './core/cleaner'
+import {
+  inspect,
+  inspectSystem,
+  inspectVersions,
+  sessionOf,
+  type Finding
+} from './core/cleaner'
 import { agentFor, modelFor, placeFor, type Place } from './core/launch'
 import { agentKey, emptyPod, reduce, snapshot } from './core/pod'
 import type { Agent, AgentState, PodSnapshot, PodState } from './core/types'
 import { langOf, nameOf, statusBarText, statusBarTone, text, tidyPrompt, type Lang } from './i18n'
 import { cliLauncher, type Launcher } from './launcher'
 import { nodeProbe, type Probe } from './system'
+import { nodeVersions, type VersionProbe } from './versions'
 import type { ViewHealth } from './protocol'
 import './protocol'
 
@@ -38,11 +45,19 @@ export const TIMING = {
   retryMs: 30_000,
   retryMaxMs: 600_000,
   /** The machine is measured at most this often, and only when a view asks. */
-  systemMs: 300_000
+  systemMs: 300_000,
+  /** The installed agent programs are asked for their version at most this often. */
+  versionsMs: 1_800_000
 }
 
+/** Where the per-session versions are kept, so a restart of the worker forgets none. */
+const BEGAN_KEY = 'cleaner.began'
+
 /** Where the worker reads how the machine is doing; tests put their own here. */
-export const PROBE: { read: Probe } = { read: nodeProbe }
+export const PROBE: { read: Probe; version: VersionProbe } = {
+  read: nodeProbe,
+  version: nodeVersions
+}
 
 /** How the worker starts the tidy-up agent; tests put their own here. */
 export const LAUNCH: { run: Launcher } = { run: cliLauncher }
@@ -428,6 +443,53 @@ export default async function activate(orca: OrcaWorkerApi): Promise<void> {
 
   let system: Finding[] = []
   let systemAt = 0
+  /** The version installed now, per agent kind, and the one each session began under. */
+  const installed = new Map<string, string>()
+  let installedAt = 0
+  let began: Map<string, string> | null = null
+
+  async function versions(now: number): Promise<Finding[]> {
+    const agents = Object.values(pod.agents).filter((agent) => !agent.helper)
+    if (began === null) {
+      const stored = await orca.storage.get(BEGAN_KEY).catch(() => null)
+      began = new Map(
+        stored && typeof stored === 'object' && !Array.isArray(stored)
+          ? Object.entries(stored).filter((entry): entry is [string, string] => typeof entry[1] === 'string')
+          : []
+      )
+    }
+    if (now - installedAt >= TIMING.versionsMs) {
+      installedAt = now
+      const kinds = new Set(agents.map((agent) => agent.kind).filter((kind): kind is string => !!kind))
+      for (const kind of kinds) {
+        const version = await PROBE.version(kind).catch(() => null)
+        if (version) {
+          installed.set(kind, version)
+        }
+      }
+    }
+    // A session seen for the first time began under what is installed now; a session that is
+    // gone is forgotten. Only a change is written.
+    const live = new Set(agents.map(sessionOf))
+    let changed = false
+    for (const agent of agents) {
+      const version = agent.kind ? installed.get(agent.kind) : undefined
+      if (version && !began.has(sessionOf(agent))) {
+        began.set(sessionOf(agent), version)
+        changed = true
+      }
+    }
+    for (const session of began.keys()) {
+      if (!live.has(session)) {
+        began.delete(session)
+        changed = true
+      }
+    }
+    if (changed) {
+      void orca.storage.set(BEGAN_KEY, Object.fromEntries(began)).catch(() => undefined)
+    }
+    return inspectVersions(agents, began, installed, now)
+  }
 
   async function care(): Promise<Finding[]> {
     const now = Date.now()
@@ -450,7 +512,15 @@ export default async function activate(orca: OrcaWorkerApi): Promise<void> {
         heardAt.delete(key)
       }
     }
-    return [...system, ...inspect(Object.values(pod.agents), now, { from: startedAt, at: heardAt })]
+    const outdated = await versions(now).catch((error: unknown) => {
+      orca.log(`versions: ${String(error)}`)
+      return [] as Finding[]
+    })
+    return [
+      ...system,
+      ...inspect(Object.values(pod.agents), now, { from: startedAt, at: heardAt }),
+      ...outdated
+    ]
   }
 
   orca.panels.handle('pod.care', async () => ({ findings: await care(), canTidy: !demo }))

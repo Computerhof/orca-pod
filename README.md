@@ -48,12 +48,17 @@ When it finds something it swims to that orca and carries an amber mark with a n
 |---|---|
 | An agent that waits for you | A question open for more than an hour |
 | An agent that may hang | Working, but no sign of life for 45 minutes |
+| An agent that runs an old program | Its program (Claude Code, Codex, ...) was updated since its session began; named once the agent is at rest |
 | An agent left lying around | Finished more than a day ago, its terminal still open |
 | A machine short of memory | Less than 5 % of the memory free (a setting) |
 | A machine short of disk space | Less than 5 % or less than 10 GB free where your home folder is |
 
 Click the fish for the list. "Go" takes you to the agent, "Done" waves the note away until
 that agent changes state (for the machine: until the next day).
+
+To notice updates the worker asks the installed agent programs for their version
+(`claude --version` and the like), at most every half hour and only while a Pod view is open,
+and remembers under which version each session began. It reads no terminal for this.
 
 For the machine the fish offers a "Tidy-up bot": an agent asked to find out what uses the
 memory or the space and to propose what can go. It is told to delete or end nothing without

@@ -3,7 +3,10 @@ import {
   FORGOTTEN_AFTER,
   inspect,
   inspectSystem,
+  inspectVersions,
+  parseVersion,
   pending,
+  sessionOf,
   STALE_AFTER,
   STUCK_AFTER
 } from './cleaner'
@@ -110,4 +113,30 @@ test('what was waved away stays away until the agent changes state', () => {
   // The machine comes before the agents.
   const mixed = pending([...found, ...inspectSystem({ memFree: 1, memTotal: 100, diskFree: 0, diskTotal: 0 }, 0)], new Set())
   assert.equal(mixed[0]?.kind, 'memory')
+})
+
+test('a session older than its program wants a restart, once it is at rest', () => {
+  assert.equal(parseVersion('2.1.346 (Claude Code)'), '2.1.346')
+  assert.equal(parseVersion('codex-cli 0.98.0-beta.1\n'), '0.98.0-beta.1')
+  assert.equal(parseVersion('no version here'), null)
+
+  const idle = agent('idle', { state: 'done', sessionId: 's1' })
+  const busy = agent('busy', { sessionId: 's2' })
+  const fresh = agent('fresh', { state: 'done', sessionId: 's3' })
+  const other = agent('other', { state: 'done', kind: 'codex', sessionId: 's4' })
+  const began = new Map([
+    [sessionOf(idle), '2.1.300'],
+    [sessionOf(busy), '2.1.300'],
+    [sessionOf(fresh), '2.1.346'],
+    [sessionOf(other), '0.9.0']
+  ])
+  const installed = new Map([['claude', '2.1.346']])
+  const found = inspectVersions([idle, busy, fresh, other], began, installed, 7)
+  assert.deepEqual(
+    found.map((f) => [f.kind, f.key, f.runs, f.installed]),
+    [['outdated', 'idle', '2.1.300', '2.1.346']]
+  )
+  // Restarted in the same terminal: a new session, nothing known against it.
+  const restarted = { ...idle, sessionId: 's9' }
+  assert.deepEqual(inspectVersions([restarted], began, installed, 7), [])
 })

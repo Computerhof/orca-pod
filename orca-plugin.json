@@ -2,11 +2,34 @@
   "manifestVersion": 2,
   "id": "pod",
   "name": "Pod",
-  "version": "0.4.0",
+  "version": "0.5.0",
   "description": "Every running agent is an orca in an aquarium. Watch them hunt, doze, breach and nudge the glass when they need you.",
   "author": { "name": "Computerhof" },
   "license": "MIT",
   "repository": "https://github.com/Computerhof/orca-pod",
+  "homepage": "https://github.com/Computerhof/orca-pod",
+  "icon": "media/icon.png",
+  "cover": {
+    "path": "media/cover.png",
+    "alt": "An aquarium with eleven orcas, each one an agent: some hunt fish, two wait at the glass with a speech bubble, one rests on the seabed"
+  },
+  "screenshots": [
+    {
+      "path": "media/screenshot-day.png",
+      "alt": "The tank by day with the demo pod: orcas hunting, waiting at the glass, done and failed",
+      "caption": "Every agent is an orca: hunting while it works, at the glass when it needs you"
+    },
+    {
+      "path": "media/screenshot-dusk.png",
+      "alt": "The same tank at dusk: a warm sky, the first stars and a rising moon",
+      "caption": "The tank follows your clock: warm light at dawn and dusk"
+    },
+    {
+      "path": "media/screenshot-night.png",
+      "alt": "The same tank at night under a crescent moon and stars",
+      "caption": "Moon and stars at night"
+    }
+  ],
   "engines": {
     "orca": ">=1.4.259"
   },
@@ -113,6 +136,13 @@
         "description": "The tank follows your clock: a sun by day, warm light at dawn and dusk, moon and stars at night.",
         "type": "boolean",
         "default": true
+      },
+      {
+        "key": "latitude",
+        "title": "Time of day: latitude",
+        "description": "How far north (or, with a minus, south) you live, in degrees: it sets how long the tank's days are through the year. 48 is central Europe, 40 New York, 35 Tokyo, -34 Sydney.",
+        "type": "integer",
+        "default": 48
       },
       {
         "key": "cleaner",

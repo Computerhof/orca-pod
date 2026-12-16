@@ -11,11 +11,16 @@ import {
   daylightStep,
   daypartOf,
   hourOf,
+  isWinter,
   NO_DAYLIGHT,
+  occasionOf,
   sunAt,
-  type Daylight
+  type Daylight,
+  type Occasion
 } from '../core/daylight'
+import { girthOf } from '../core/extras'
 import { identityKey, identityOf, random, type Identity } from '../core/identity'
+import { dressed, kelpShare, paintScenery, paintShells, snows, type Scenery } from './scene'
 import { sayingFor, type Mood, type Sayings, type Timed } from '../core/sayings'
 import type { Agent } from '../core/types'
 import { vendorOf } from '../core/vendor'
@@ -32,6 +37,7 @@ import {
   mistSprite,
   orcaSprite,
   sealSprite,
+  turtleSprite,
   tagSprite,
   thoughtSprite,
   type Sprite,
@@ -54,7 +60,7 @@ const BACK_ALPHA = 0.4
 /** How long a thought stays over an orca. */
 const SAY_SECONDS = 4.5
 /** The rare guests and how long each takes to pass through, in seconds. */
-const GUESTS = { boat: 26, seal: 38, jelly: 46 } as const
+const GUESTS = { boat: 26, seal: 38, jelly: 46, turtle: 44 } as const
 type GuestKind = keyof typeof GUESTS
 /** The rear half of the body is drawn in this many slices, each riding the tail beat. */
 const SLICES = 8
@@ -126,6 +132,8 @@ export type TankOptions = {
   /** Where the person lives, north to south: it decides how long the tank's days are. */
   latitude: number
   notes: { waiting: string; blocked: string; failure: string; helper: string }
+  /** What surrounds the orcas: the open ocean, a coral reef or a polar sea. */
+  scenery: Scenery
   sayings: Sayings
   /** Lines for the morning, the evening and the night; used while the tank follows the clock. */
   timed: Timed
@@ -159,6 +167,17 @@ export class Tank {
   private background: HTMLCanvasElement | null = null
   /** The quarter of an hour the background was painted for; see `daylightStep`. */
   private skyStep = -1
+  private scheme: Scheme
+  /** What the last painted background knew of the day: winter, how dark it is, a marked day. */
+  private winter = false
+  private dark = 0
+  private occasion: Occasion | null = null
+  /** Feats the pod earned: a shell on the seabed for each. */
+  private shells = 0
+  private appetite: Record<string, number> = {}
+  private clockFish: boolean[] = []
+  /** Set by the view when it may: what a working agent is at, by the look of its terminal. */
+  glimpse: ((key: string) => Promise<Mood | null>) | null = null
   private palette: Palette
   private width = 0
   private height = 0
@@ -210,7 +229,8 @@ export class Tank {
     this.canvas.setAttribute('role', 'img')
     host.append(this.canvas)
     this.ctx = this.canvas.getContext('2d')!
-    this.palette = paletteOf(scheme)
+    this.scheme = scheme
+    this.palette = dressed(paletteOf(scheme), options.scenery, scheme)
     this.observer = new ResizeObserver(() => this.resize())
     this.observer.observe(host)
     this.canvas.addEventListener('click', (event) => this.poke(event.offsetX, event.offsetY))
@@ -223,13 +243,36 @@ export class Tank {
   // --- what the view tells the tank
 
   setScheme(scheme: Scheme): void {
-    this.palette = paletteOf(scheme)
+    this.scheme = scheme
+    this.palette = dressed(paletteOf(scheme), this.options.scenery, scheme)
     this.forget()
     this.wake()
   }
 
+  /** Tokens each agent's session has used, by agent key; an orca grows round with them. */
+  setAppetite(tokens: Record<string, number>): void {
+    this.appetite = tokens
+    this.wake()
+  }
+
+  /** The automations that run next, as small fish with a clock: `soon` ones swim higher. */
+  setClockFish(soon: readonly boolean[]): void {
+    this.clockFish = soon.slice(0, 5)
+    this.wake()
+  }
+
+  /** How many feats the pod has earned; each lies on the seabed as a shell. */
+  setShells(count: number): void {
+    if (count !== this.shells) {
+      this.shells = count
+      this.background = null
+      this.wake()
+    }
+  }
+
   setOptions(options: TankOptions): void {
     this.options = options
+    this.palette = dressed(paletteOf(this.scheme), options.scenery, this.scheme)
     this.forget()
     this.wake()
   }
@@ -542,6 +585,9 @@ export class Tank {
     const light: Daylight = this.options.daylight
       ? daylight(hourOf(today), sunAt(today, this.options.latitude))
       : NO_DAYLIGHT
+    this.winter = this.options.daylight && isWinter(today, this.options.latitude)
+    this.dark = light.dark
+    this.occasion = this.options.daylight ? occasionOf(today) : null
     if (p.daySky && light.body.lift >= 0 && light.dark < 1) {
       // A dark theme's sky is a night sky; by day it turns blue, as far as it is day.
       const day = ctx.createLinearGradient(0, 0, 0, line)
@@ -658,6 +704,8 @@ export class Tank {
       ctx.arc(w * (0.1 + i * 0.16), h * (0.975 + (i % 2) * 0.01), 1.8, 0, Math.PI * 2)
       ctx.fill()
     }
+    paintScenery(ctx, w, h, line, this.options.scenery, this.winter)
+    paintShells(ctx, w, h, this.shells)
     return layer
   }
 
@@ -867,7 +915,19 @@ export class Tank {
       this.sayAt = t + 13 + Math.random() * 17
       const actor = this.someone('')
       if (actor) {
-        this.speak(actor, this.moodOf(actor))
+        const key = actor.agent.key
+        if (this.glimpse && actor.behavior.pose === 'hunt' && !actor.agent.helper) {
+          // What it says fits what it does, when its terminal tells; else its mood.
+          const say = (mood: Mood | null): void => {
+            if (this.actors.get(key) === actor && !actor.say && !actor.leaving) {
+              this.speak(actor, mood ?? this.moodOf(actor))
+              this.wake()
+            }
+          }
+          void this.glimpse(key).then(say, () => say(null))
+        } else {
+          this.speak(actor, this.moodOf(actor))
+        }
       }
     }
     if (this.remark && t >= this.remark.at) {
@@ -1312,14 +1372,95 @@ export class Tank {
     const waterline = this.height * WATERLINE
     const length = this.length
 
+    // Snow over a polar sea, and over the others in winter: a few flakes, placed by the clock
+    // alone, so they need no memory.
+    if (moving && snows(this.options.scenery, this.winter)) {
+      ctx.fillStyle = 'rgba(255,255,255,0.85)'
+      const flakes = Math.min(16, Math.round(this.width / 36))
+      for (let i = 0; i < flakes; i += 1) {
+        const fall = (t * (9 + (i % 4) * 3) + i * 37) % (waterline + 6)
+        const fx = ((i * 0.618034 * this.width) % this.width) + Math.sin(t * 0.7 + i) * 6
+        const size = i % 3 === 0 ? 2 : 1.4
+        ctx.fillRect(fx, fall - 3, size, size)
+      }
+    }
+    // The turn of the year: a rocket bursts over the water every few seconds.
+    if (moving && this.occasion === 'newYear' && this.dark > 0.5) {
+      const round = Math.floor(t / 4)
+      const part = (t % 4) / 1.5
+      if (part < 1) {
+        const fx = this.width * (0.15 + ((round * 0.37) % 0.7))
+        const fy = waterline * (0.25 + ((round * 0.53) % 0.35))
+        const reach = 4 + part * Math.min(30, waterline * 0.4)
+        ctx.fillStyle = ['#ffd166', '#ef6f8f', '#7fd6ff', '#b9f18c'][round % 4]!
+        ctx.globalAlpha = 1 - part
+        for (let spark = 0; spark < 12; spark += 1) {
+          const angle = (spark * Math.PI) / 6
+          ctx.fillRect(fx + Math.cos(angle) * reach, fy + Math.sin(angle) * reach, 2, 2)
+        }
+        ctx.globalAlpha = 1
+      }
+    }
+
+    // A shoal in the distance: the more orcas hunt, the more fish it has.
+    if (this.actors.size > 0) {
+      let hunters = 0
+      for (const actor of this.actors.values()) {
+        if (actor.behavior.pose === 'hunt' && !actor.leaving) {
+          hunters += 1
+        }
+      }
+      this.fish ??= fishSprite(this.ratio, p)
+      const fish = this.fish
+      const count = Math.min(24, 3 + hunters * 3)
+      const heading = Math.cos(t * 0.05) >= 0 ? 1 : -1
+      const cx = this.width * (0.5 + 0.34 * Math.sin(t * 0.05))
+      const cy = this.height * (0.74 + 0.05 * Math.sin(t * 0.083))
+      ctx.save()
+      ctx.globalAlpha = 0.4
+      ctx.scale(heading, 1)
+      for (let i = 0; i < count; i += 1) {
+        const angle = i * 2.399
+        const reach = 5 + Math.sqrt(i) * 8
+        const x = cx + Math.cos(angle) * reach * 1.7 + (moving ? Math.sin(t * 0.9 + i) * 2 : 0)
+        const y = cy + Math.sin(angle) * reach * 0.7
+        ctx.drawImage(fish.image, heading * x - fish.width * 0.3, y, fish.width * 0.6, fish.height * 0.6)
+      }
+      ctx.restore()
+    }
+
+    // An automation is a small fish with a clock, near the seabed; one that runs soon comes up.
+    if (this.clockFish.length > 0) {
+      this.fish ??= fishSprite(this.ratio, p)
+      const fish = this.fish
+      this.clockFish.forEach((soon, i) => {
+        const x = this.width * (0.22 + i * 0.14) + (moving ? Math.sin(t * 0.3 + i * 2.1) * 14 : 0)
+        const y = this.height * (soon ? 0.62 : 0.88) + (moving ? Math.sin(t * 0.7 + i) * 3 : 0)
+        ctx.drawImage(fish.image, x - fish.width / 2, y - fish.height / 2, fish.width, fish.height)
+        ctx.fillStyle = soon ? p.blocked : p.tagText
+        ctx.beginPath()
+        ctx.arc(x, y - 11, 4.5, 0, Math.PI * 2)
+        ctx.fill()
+        ctx.strokeStyle = p.blockedInk
+        ctx.lineWidth = 1
+        ctx.beginPath()
+        ctx.moveTo(x, y - 11)
+        ctx.lineTo(x, y - 14)
+        ctx.moveTo(x, y - 11)
+        ctx.lineTo(x + 2.2, y - 10)
+        ctx.stroke()
+      })
+    }
+
     // Kelp sways in the current: a handful of strokes, more of them in a wide tank.
+    const kelp = kelpShare(this.options.scenery)
     ctx.strokeStyle = p.kelp
     ctx.lineWidth = 3
     ctx.lineCap = 'round'
     ctx.beginPath()
     const root = this.height * 0.965
     KELP.forEach(([at, tall, wide], i) => {
-      if (wide && this.width < 700) {
+      if ((wide && this.width < 700) || kelp === 0 || (kelp < 1 && i % 2 === 1)) {
         return
       }
       const kx = this.width * at
@@ -1380,8 +1521,15 @@ export class Tank {
     const guest = this.guest
     if (guest) {
       const kind = guest.kind
-      const sprite = this.cached(`g|${kind}`, () =>
-        kind === 'boat' ? boatSprite(this.ratio) : kind === 'seal' ? sealSprite(this.ratio) : jellySprite(this.ratio)
+      const festive = kind === 'boat' && this.occasion === 'christmas'
+      const sprite = this.cached(`g|${kind}|${festive}`, () =>
+        kind === 'boat'
+          ? boatSprite(this.ratio, festive)
+          : kind === 'seal'
+            ? sealSprite(this.ratio)
+            : kind === 'turtle'
+              ? turtleSprite(this.ratio)
+              : jellySprite(this.ratio)
       )
       const part = guest.age / GUESTS[kind]
       if (kind === 'jelly') {
@@ -1396,6 +1544,16 @@ export class Tank {
           sprite.height * pulse
         )
         ctx.globalAlpha = 1
+      } else if (kind === 'turtle') {
+        // Paddling through the middle of the tank, in no hurry.
+        ctx.save()
+        ctx.translate(
+          this.guestX(guest),
+          waterline + (this.height * 0.9 - waterline) * guest.lane + Math.sin(t * 0.8) * 5
+        )
+        ctx.scale(guest.from, 1)
+        ctx.drawImage(sprite.image, -sprite.width / 2, 0, sprite.width, sprite.height)
+        ctx.restore()
       } else {
         ctx.save()
         ctx.translate(this.guestX(guest), waterline - sprite.height + (kind === 'boat' ? 8 : 9) + Math.sin(t * 1.2) * 1.4)
@@ -1519,6 +1677,11 @@ export class Tank {
         ctx.scale(across, 1)
       }
       ctx.rotate(angle)
+      // An orca that has eaten many tokens is rounder: taller, not longer.
+      const girth = girthOf(this.appetite[actor.agent.key])
+      if (girth > 1) {
+        ctx.scale(1, girth)
+      }
       this.blit(sprite, actor.beat + actor.phase, beating)
       ctx.restore()
 

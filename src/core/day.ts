@@ -45,3 +45,25 @@ export function tally(
   }
   return needs(after) && !needs(before) ? { ...today, asked: today.asked + 1 } : today
 }
+
+/** How many days the fish looks back. */
+export const WEEK = 7
+
+/** The calendar day `back` days before `date`. */
+export function dateBefore(date: string, back: number): string {
+  const [year, month, day] = date.split('-').map(Number)
+  return dateOf(new Date(year!, month! - 1, day! - back, 12))
+}
+
+/** The last seven days, oldest first and today last, from whatever was stored: days that are
+ *  missing or make no sense count as empty, older ones are dropped. One stored day alone
+ *  (how the count was kept before there was a week) is read too. */
+export function weekOf(stored: unknown, date: string): Day[] {
+  const kept = Array.isArray(stored) ? stored : stored ? [stored] : []
+  const week: Day[] = []
+  for (let back = WEEK - 1; back >= 0; back -= 1) {
+    const wanted = dateBefore(date, back)
+    week.push(dayOf(kept.find((day) => (day as Partial<Day> | null)?.date === wanted), wanted))
+  }
+  return week
+}

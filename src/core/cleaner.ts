@@ -17,6 +17,8 @@ export type FindingKind =
   | 'disk'
   /** Workspaces nobody has touched for a long time: one finding for all of them. */
   | 'dormant'
+  /** A session that ended in the middle of its work (only with the session history). */
+  | 'interrupted'
 
 export type Finding = {
   /** Stable while the finding is about the same thing: what "done" remembers. */
@@ -37,6 +39,8 @@ export type Finding = {
   /** For `dormant`: how many workspaces, and the names of the longest untouched ones. */
   count?: number
   names?: string[]
+  /** For `interrupted`: the session to take up again. */
+  session?: string
 }
 
 /** What the fish needs to know of a workspace to call it dormant. */
@@ -97,6 +101,7 @@ const ORDER: readonly FindingKind[] = [
   'disk',
   'forgotten',
   'stuck',
+  'interrupted',
   'outdated',
   'stale',
   'dormant'

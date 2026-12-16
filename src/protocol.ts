@@ -1,7 +1,10 @@
 // The view <-> worker contract, declared once: the worker and every Pod view read it.
 import type { Finding } from './core/cleaner'
 import type { Day } from './core/day'
+import type { Feat } from './core/feats'
+import type { Mood } from './core/sayings'
 import type { PodSnapshot } from './core/types'
+import type { Upcoming } from './core/extras'
 
 /** How a visible view fared since it last reported: the worker writes a view that stands
  *  still, or one whose drawing failed, to the plugin log, the only place a developer can read. */
@@ -39,8 +42,22 @@ declare module 'orca' {
      *  waved away is taken out. `canTidy`: the worker may start a tidy-up agent. */
     'pod.care': {
       input: Record<string, never>
-      /** `today`: what happened in the pod since midnight, as far as the worker saw it. */
-      output: { findings: Finding[]; canTidy: boolean; today: Day }
+      /** `today`: what happened in the pod since midnight, as far as the worker saw it;
+       *  `week`: the last seven days, today last; `feats`: what the pod has earned. */
+      output: {
+        findings: Finding[]
+        canTidy: boolean
+        today: Day
+        week: Day[]
+        feats: { feat: Feat; date: string }[]
+        /** With "Token appetite": tokens per agent key, and of the sessions touched today. */
+        tokens?: Record<string, number>
+        tokensToday?: number
+        /** With "Automations in the tank": the next runs, the soonest first. */
+        automations?: Upcoming[]
+        /** With "Read terminals": the view may ask for glimpses. */
+        glimpse: boolean
+      }
     }
     /** Someone asked the cleaner fish to tidy up: starts an agent, in the background, that
      *  looks into what the machine is short of and proposes what to do. It is told to delete
@@ -51,6 +68,12 @@ declare module 'orca' {
      *  the agent, and takes its session up again in a new terminal. `restarted` is false when
      *  any step did not happen; if the agent did not end, nothing else is tried. */
     'pod.restart': { input: { key: string }; output: { restarted: boolean } }
+    /** With "Read terminals": what a working agent is at, by the look of its terminal's newest
+     *  lines, as one word; the text itself never leaves the worker. Null when nothing tells,
+     *  the setting is off, or someone asked a moment ago. */
+    'pod.glimpse': { input: { key: string }; output: { mood: Mood | null } }
+    /** Someone asked the cleaner fish to take a session up again that was cut short. */
+    'pod.resume': { input: { sessionId: string }; output: { started: boolean } }
     /** The last report a view sent and when, for `orca plugin dev request . pod.health`. */
     'pod.health': { input: Record<string, never>; output: { at: number; health: ViewHealth } | null }
   }

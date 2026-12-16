@@ -50,6 +50,8 @@ state without running agents.
 | `src/core/` | Pure logic: what an agent's state means, what the cleaner fish finds, time of day. No Orca API, no DOM, all of it tested |
 | `src/i18n.ts`, `src/core/sayings.ts` | Every sentence the Pod says, per language |
 | `src/worker.ts` | The only code that asks Orca about agents and workspaces |
+| `src/senses.ts`, `src/core/extras.ts` | The extras that need more access (session history, automations, terminal text): each behind its own setting, off by default |
+| `src/render/scene.ts` | The sceneries (ocean, reef, polar sea); a new one is a new entry in each table there |
 | `src/app.ts`, `src/render/` | The views: they draw what the worker reports |
 | `src/system.ts`, `src/versions.ts`, `src/launcher.ts` | The few things done outside Orca's plugin interface, each behind a small interface so tests can replace it |
 
@@ -59,7 +61,9 @@ state without running agents.
   Orca's events. A hidden view does nothing. The frame rate follows what is happening.
 - **It asks for little.** A new capability, a hook, a network request or reading terminal text
   needs a very good reason; say so in the issue first. Whatever the worker does outside Orca's
-  plugin interface is listed in the README.
+  plugin interface is listed in the README. Anything that needs access beyond the basics is
+  an extra: a setting that is off by default, with a test that shows the Pod makes none of its
+  calls while it is off.
 - **It works for every agent.** Nothing in the core may depend on one vendor. What differs per
   agent sits in a table (`QUIT` in `src/core/cleaner.ts`, the version table in
   `src/versions.ts`, the model table in `src/core/launch.ts`); adding your agent there is a
@@ -71,11 +75,12 @@ state without running agents.
 
 ## Add a language
 
-Pod speaks English and German. To add one:
+Pod speaks English, German, French, Spanish and Italian. To add one:
 
-1. Add it to `Lang` and `langOf` in `src/i18n.ts`, and add its block to `TEXT` there. The
-   type checker tells you what is missing.
-2. Add its sayings in `src/core/sayings.ts`.
+1. Add it to `LANGS` in `src/i18n.ts` (`Lang` and `langOf` follow), and add its block to the
+   texts there. If the language writes a decimal comma, check `decimalComma`. The type
+   checker tells you what is missing.
+2. Add its sayings and timed sayings in `src/core/sayings.ts`.
 3. Add a case to the tests in `src/i18n.test.ts`.
 4. Name it in the README under "Languages".
 

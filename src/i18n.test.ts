@@ -12,7 +12,8 @@ import {
   stateTone,
   statusBarText,
   statusBarTone,
-  summaryParts
+  summaryParts,
+  tokensText
 } from './i18n'
 
 const none: Summary = {
@@ -25,11 +26,35 @@ const none: Summary = {
   workspaces: 0
 }
 
-test('German speakers get German, everyone else English', () => {
+test('speakers of a language the Pod knows get it, everyone else English', () => {
   assert.equal(langOf('de-DE'), 'de')
   assert.equal(langOf('DE'), 'de')
-  assert.equal(langOf('fr'), 'en')
+  assert.equal(langOf('fr-FR'), 'fr')
+  assert.equal(langOf('es'), 'es')
+  assert.equal(langOf('it-IT'), 'it')
+  assert.equal(langOf('en-GB'), 'en')
+  assert.equal(langOf('pt'), 'en')
+  assert.equal(langOf('fil'), 'en')
   assert.equal(langOf(null), 'en')
+})
+
+test('French, Spanish and Italian read as themselves, with a decimal comma', () => {
+  const summary = { ...none, total: 5, working: 4, blocked: 1 }
+  assert.equal(statusBarText(summary, 'fr'), '1 t’attend · 4 chassent')
+  assert.equal(statusBarText(summary, 'es'), '1 te espera · 4 cazan')
+  assert.equal(statusBarText(summary, 'it'), '1 ti aspetta · 4 cacciano')
+  assert.deepEqual(summaryParts(none, 'fr'), [{ text: 'Aucune orque en vue', tone: 'plain' }])
+  assert.deepEqual(summaryParts(none, 'es'), [{ text: 'Ninguna orca a la vista', tone: 'plain' }])
+  assert.deepEqual(summaryParts(none, 'it'), [{ text: 'Nessuna orca in vista', tone: 'plain' }])
+  const GB = 1024 ** 3
+  assert.equal(bytes(7.4 * GB, 'fr'), '7,4 GB')
+  assert.equal(bytes(7.4 * GB, 'es'), '7,4 GB')
+  assert.equal(bytes(7.4 * GB, 'it'), '7,4 GB')
+  assert.equal(tokensText(1_234_567, 'fr'), '1,2 M tokens')
+  assert.equal(tokensText(340_000, 'es'), '340 mil tokens')
+  assert.equal(tokensText(1_234_567, 'it'), '1,2 Mln token')
+  assert.equal(tokensText(1_234_567, 'en'), '1.2M tokens')
+  assert.equal(cleanerCard(0, 'es'), 'Pez limpiador\nTodo limpio.')
 })
 
 test('the line under the tank names only what is there', () => {

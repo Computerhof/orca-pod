@@ -322,7 +322,7 @@ export function thoughtSprite(text: string, ratio: number, font: string): Sprite
 }
 
 /** A small boat, bow to the right. It sits on the waterline with its lowest 8 pixels wet. */
-export function boatSprite(ratio: number): Sprite {
+export function boatSprite(ratio: number, festive = false): Sprite {
   const width = 58
   const height = 34
   const [image, ctx] = canvas(width * ratio, height * ratio)
@@ -344,6 +344,59 @@ export function boatSprite(ratio: number): Sprite {
   ctx.fill(new Path2D('M3,21 L56,21 L47,33 L9,33 Z'))
   ctx.fillStyle = '#f1f4f8'
   ctx.fillRect(5, 23, 49, 1.6)
+  if (festive) {
+    // A red cap on the cabin and lights along the rail.
+    ctx.fillStyle = '#d63b3b'
+    ctx.fill(new Path2D('M17,12 L27,4 L37,12 Z'))
+    ctx.fillStyle = '#ffffff'
+    ctx.fillRect(16, 11, 22, 2)
+    ctx.beginPath()
+    ctx.arc(27, 4, 1.8, 0, Math.PI * 2)
+    ctx.fill()
+    const lights = ['#ffd166', '#7fd6ff', '#b9f18c', '#ef6f8f']
+    for (let i = 0; i < 8; i += 1) {
+      ctx.fillStyle = lights[i % lights.length]!
+      ctx.fillRect(7 + i * 6, 20, 1.8, 1.8)
+    }
+  }
+  return { image, width, height }
+}
+
+/** A sea turtle, swimming right. */
+export function turtleSprite(ratio: number): Sprite {
+  const width = 46
+  const height = 26
+  const [image, ctx] = canvas(width * ratio, height * ratio)
+  ctx.scale(ratio, ratio)
+  ctx.fillStyle = '#7fae7a'
+  // Flippers and tail behind the shell.
+  ctx.fill(new Path2D('M27,14 q8,-12 14,-10 q-3,6 -9,11 z'))
+  ctx.fill(new Path2D('M14,17 q-6,6 -11,5 q3,-5 8,-8 z'))
+  ctx.fill(new Path2D('M24,18 q3,7 0,7 q-4,-2 -4,-6 z'))
+  ctx.beginPath()
+  ctx.ellipse(38, 13, 5, 3.6, -0.2, 0, Math.PI * 2)
+  ctx.fill()
+  ctx.fillStyle = '#4d7f5a'
+  ctx.beginPath()
+  ctx.ellipse(21, 13, 14, 8, 0, 0, Math.PI * 2)
+  ctx.fill()
+  ctx.strokeStyle = 'rgba(210,235,200,0.55)'
+  ctx.lineWidth = 1
+  ctx.beginPath()
+  ctx.ellipse(21, 13, 8, 4.5, 0, 0, Math.PI * 2)
+  ctx.moveTo(13, 13)
+  ctx.lineTo(7, 13)
+  ctx.moveTo(29, 13)
+  ctx.lineTo(35, 13)
+  ctx.moveTo(21, 8.5)
+  ctx.lineTo(21, 5)
+  ctx.moveTo(21, 17.5)
+  ctx.lineTo(21, 21)
+  ctx.stroke()
+  ctx.fillStyle = '#10151d'
+  ctx.beginPath()
+  ctx.arc(40, 12, 0.9, 0, Math.PI * 2)
+  ctx.fill()
   return { image, width, height }
 }
 

@@ -6,6 +6,41 @@ All notable changes to this project are listed here. The format follows
 
 ## [Unreleased]
 
+## [0.7.0] - 2026-12-16
+
+### Added
+
+- Scenery: a new setting puts the pod into the open ocean (as before), a coral reef or a polar
+  sea with floes and an iceberg.
+- Seasons and marked days: snow in winter (and always over the polar sea), a dressed-up boat
+  at Christmas, fireworks at the turn of the year. A shoal in the distance grows with the
+  number of orcas that hunt, and a sea turtle joins the guests.
+- Feats: six small achievements (a night shift, a green wave of ten turns without a failure,
+  a full house ...). Each one earned lies on the seabed as a shell and is named in the cleaner
+  fish's list.
+- A week in review: seven small bars in the cleaner fish's list show how much ended each day.
+- One project per tab: a Pod tab can show a single project's agents; the `.pod` file
+  remembers which.
+- French, Spanish and Italian, besides English and German.
+- Four extras, each off until you switch it on, because each needs access the Pod otherwise
+  does without:
+  - "Token appetite" reads the list of your agent sessions: orcas grow round with the tokens
+    they used, the daily report adds today's tokens, and a session that was cut short in the
+    middle of its work can be resumed from the cleaner fish's list.
+  - "Automations in the tank" reads your automations: the next ones to run are small fish
+    with a clock.
+  - "Read terminals" reads the newest lines of an agent's terminal: thoughts that fit what
+    the agent does, and a note when its program asks for an update.
+  - "Weekly tidy-up" creates an Orca automation that reports every Monday which workspaces
+    could go; switching it off deletes the automation.
+
+### Changed
+
+- The Pod now asks for four more kinds of access (`history:read`, `automation:read`,
+  `automation:write`, `terminal:read`), so Orca asks you to approve it again. None of them is
+  used unless you switch on the extra that needs it. The README's "Access" table says what
+  each is for.
+
 ## [0.6.0] - 2026-12-16
 
 ### Added

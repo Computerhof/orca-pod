@@ -82,3 +82,26 @@ export function daypartOf(hour: number, sun: Sun = EVEN_SUN): Daypart | null {
   }
   return hour < sun.rise || hour >= sun.set ? 'night' : null
 }
+
+/** Whether it is winter where the person lives: December to February north of the equator,
+ *  June to August south of it. */
+export function isWinter(date: Date, latitude: number): boolean {
+  const month = date.getMonth()
+  return latitude >= 0 ? month === 11 || month <= 1 : month >= 5 && month <= 7
+}
+
+/** A day the tank marks: Christmas (the boat's crew dresses up) and the turn of the year
+ *  (fireworks, once it is dark). */
+export type Occasion = 'christmas' | 'newYear'
+
+export function occasionOf(date: Date): Occasion | null {
+  const month = date.getMonth()
+  const day = date.getDate()
+  if (month === 11 && day >= 24 && day <= 26) {
+    return 'christmas'
+  }
+  if ((month === 11 && day === 31 && date.getHours() >= 17) || (month === 0 && day === 1 && date.getHours() < 3)) {
+    return 'newYear'
+  }
+  return null
+}

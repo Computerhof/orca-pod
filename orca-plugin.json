@@ -2,7 +2,7 @@
   "manifestVersion": 2,
   "id": "pod",
   "name": "Pod",
-  "version": "0.6.0",
+  "version": "0.7.0",
   "description": "Every running agent is an orca in an aquarium. Watch them hunt, doze, breach and nudge the glass when they need you.",
   "author": { "name": "Computerhof" },
   "license": "MIT",
@@ -44,7 +44,11 @@
     { "kind": "settings:own" },
     { "kind": "notifications:show" },
     { "kind": "terminal:send" },
-    { "kind": "agent:launch" }
+    { "kind": "agent:launch" },
+    { "kind": "history:read" },
+    { "kind": "automation:read" },
+    { "kind": "automation:write" },
+    { "kind": "terminal:read" }
   ],
   "contributes": {
     "panels": [
@@ -143,6 +147,43 @@
         "description": "How far north (or, with a minus, south) you live, in degrees: it sets how long the tank's days are through the year. 48 is central Europe, 40 New York, 35 Tokyo, -34 Sydney.",
         "type": "integer",
         "default": 48
+      },
+      {
+        "key": "scenery",
+        "title": "Scenery",
+        "description": "Where the pod lives: the open ocean, a coral reef or a polar sea.",
+        "type": "string",
+        "default": "ocean",
+        "enum": ["ocean", "reef", "ice"],
+        "enumLabels": ["Ocean", "Coral reef", "Polar sea"]
+      },
+      {
+        "key": "appetite",
+        "title": "Extra: token appetite",
+        "description": "Reads the list of your agent sessions (never a conversation): an orca grows round with the tokens its session used, the cleaner fish adds today's tokens to its report and offers to resume a session that was cut short. Off: the Pod never reads the session history.",
+        "type": "boolean",
+        "default": false
+      },
+      {
+        "key": "automations",
+        "title": "Extra: automations in the tank",
+        "description": "Reads your automations: each one that runs next is a small fish with a clock, and comes up when its run is near. Off: the Pod never reads your automations.",
+        "type": "boolean",
+        "default": false
+      },
+      {
+        "key": "terminalText",
+        "title": "Extra: read terminals",
+        "description": "Reads the newest lines of an agent's terminal, on your machine only: thoughts that fit what the agent does (tests red, building, committing) and a note when its program asks for an update. Off: the Pod never reads terminal text.",
+        "type": "boolean",
+        "default": false
+      },
+      {
+        "key": "weeklyTidy",
+        "title": "Extra: weekly tidy-up",
+        "description": "Creates an Orca automation that asks the cleaner fish's agent every Monday morning which workspaces could go. It only reports and removes nothing. Switching this off deletes the automation again.",
+        "type": "boolean",
+        "default": false
       },
       {
         "key": "cleaner",

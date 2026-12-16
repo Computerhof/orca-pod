@@ -2,10 +2,11 @@
 // in words what the tank shows, and the vendor legend. It asks the plugin's worker for the pod
 // and follows what the worker posts. A hidden view neither draws nor ticks.
 import { pending, type Finding } from './core/cleaner'
+import type { Day } from './core/day'
 import type { PodSnapshot } from './core/types'
 import { vendorsOf } from './core/vendor'
-import { sayingsOf } from './core/sayings'
-import { cardOf, cleanerCard, findingText, langOf, summaryParts, text, type Lang } from './i18n'
+import { sayingsOf, timedOf } from './core/sayings'
+import { cardOf, cleanerCard, dayText, findingText, langOf, summaryParts, text, type Lang } from './i18n'
 import './protocol'
 import type { Motion } from './render/layout'
 import { Tank, type TankOptions } from './render/tank'
@@ -83,6 +84,7 @@ async function readOptions(lang: Lang): Promise<TankOptions & { cleaner: boolean
     latitude: typeof settings.latitude === 'number' ? settings.latitude : 48,
     notes: { waiting: t.state.waiting, blocked: t.state.blocked, failure: t.state.failure, helper: t.state.helper },
     sayings: sayingsOf(lang),
+    timed: timedOf(lang),
     font: getComputedStyle(document.body).fontFamily || 'sans-serif'
   }
 }
@@ -123,6 +125,7 @@ export async function startPod(root: HTMLElement): Promise<void> {
   let found: Finding[] = []
   let findings: Finding[] = []
   let canTidy = false
+  let today: Day | null = null
   let asked = 0
   void orca.storage
     .get(DONE_KEY)
@@ -218,6 +221,11 @@ export async function startPod(root: HTMLElement): Promise<void> {
       row.append(button(t.cleaner.done, () => wave(finding.id)))
       care.append(row)
     }
+    // The day so far, below everything that wants attention.
+    const report = today ? dayText(today, lang) : null
+    if (report) {
+      care.append(el('div', 'muted', report))
+    }
   }
 
   /** Asks the worker what the fish found; it knows the machine and who was heard from. */
@@ -238,6 +246,7 @@ export async function startPod(root: HTMLElement): Promise<void> {
         if (mine === asked) {
           found = answer.findings
           canTidy = answer.canTidy
+          today = answer.today
           place()
         }
       })

@@ -68,3 +68,17 @@ export function daylightStep(date: Date): number {
 export function hourOf(date: Date): number {
   return date.getHours() + date.getMinutes() / 60
 }
+
+/** The part of the day an orca may remark on; null for the plain day. */
+export type Daypart = 'morning' | 'evening' | 'night'
+
+/** Morning around sunrise, evening around sunset, night between the two. */
+export function daypartOf(hour: number, sun: Sun = EVEN_SUN): Daypart | null {
+  if (hour >= sun.rise - 0.5 && hour < sun.rise + 2.5) {
+    return 'morning'
+  }
+  if (hour >= sun.set - 1.5 && hour < sun.set + 1) {
+    return 'evening'
+  }
+  return hour < sun.rise || hour >= sun.set ? 'night' : null
+}

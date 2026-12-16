@@ -1,5 +1,6 @@
 // The view <-> worker contract, declared once: the worker and every Pod view read it.
 import type { Finding } from './core/cleaner'
+import type { Day } from './core/day'
 import type { PodSnapshot } from './core/types'
 
 /** How a visible view fared since it last reported: the worker writes a view that stands
@@ -36,7 +37,11 @@ declare module 'orca' {
     'pod.focus': { input: { key: string }; output: { focused: boolean } }
     /** What the cleaner fish found, about the agents and the machine, before anything a person
      *  waved away is taken out. `canTidy`: the worker may start a tidy-up agent. */
-    'pod.care': { input: Record<string, never>; output: { findings: Finding[]; canTidy: boolean } }
+    'pod.care': {
+      input: Record<string, never>
+      /** `today`: what happened in the pod since midnight, as far as the worker saw it. */
+      output: { findings: Finding[]; canTidy: boolean; today: Day }
+    }
     /** Someone asked the cleaner fish to tidy up: starts an agent, in the background, that
      *  looks into what the machine is short of and proposes what to do. It is told to delete
      *  or end nothing without asking. Where and with which model: see ./core/launch. */

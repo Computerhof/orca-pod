@@ -4,6 +4,7 @@ import {
   cardOf,
   bytes,
   cleanerCard,
+  dayText,
   findingText,
   langOf,
   nameOf,
@@ -120,6 +121,9 @@ test('the cleaner fish says what it found in a sentence', () => {
     findingText(old, who, 0, 'de'),
     'api-tests läuft noch mit 2.1.300, installiert ist 2.1.346: neu starten'
   )
+  assert.equal(dayText({ finished: 12, failed: 1, asked: 3 }, 'de'), 'Heute: 12 fertig · 1 gescheitert · 3 Rückfragen')
+  assert.equal(dayText({ finished: 0, failed: 0, asked: 1 }, 'en'), 'Today: 1 question')
+  assert.equal(dayText({ finished: 0, failed: 0, asked: 0 }, 'en'), null)
   assert.equal(cleanerCard(0, 'de'), 'Putzerfisch\nAlles sauber.')
   assert.equal(cleanerCard(2, 'en'), 'Cleaner fish\n2 notes')
 })

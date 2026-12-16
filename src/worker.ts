@@ -6,12 +6,15 @@
 // reacts to Orca's events), it lists one workspace instead of all where that is enough, it
 // spaces listings out, and it stays silent unless something a view can see has changed.
 import type { OrcaWorkerApi, PluginEvents } from 'orca/worker'
+import type { HostParams } from 'orca/host'
+import { dateOf, dayOf, emptyDay, tally, type Day } from './core/day'
 import { demoAgents } from './core/demo'
 import { needsYou } from './core/behavior'
 import {
   inspect,
   inspectSystem,
   inspectVersions,
+  mainCheckouts,
   inspectWorkspaces,
   quitFor,
   restartable,
@@ -61,6 +64,8 @@ export const TIMING = {
 
 /** Where the per-session versions are kept, so a restart of the worker forgets none. */
 const BEGAN_KEY = 'cleaner.began'
+/** Where the day's count is kept, so a restart of the worker does not start it over. */
+const DAY_KEY = 'cleaner.day'
 
 /** Where the worker reads how the machine is doing; tests put their own here. */
 export const PROBE: { read: Probe; version: VersionProbe } = {
@@ -90,11 +95,18 @@ export default async function activate(orca: OrcaWorkerApi): Promise<void> {
   let places: Place[] = []
   /** The same workspaces as the cleaner fish needs them: who has lain untouched for how long. */
   let rows: WorkspaceRow[] = []
+  /** Tells a project's main checkout from its other worktrees; asked again only when a
+   *  workspace names a project not seen before. */
+  let isMain: ReturnType<typeof mainCheckouts> = () => false
+  const projectsSeen = new Set<string>()
   /** Terminal ids of each workspace as last reported while it had focus. */
   const terminalsSeen = new Map<string, string>()
   /** When each agent was last heard from; the cleaner fish reads it. */
   const startedAt = Date.now()
   const heardAt = new Map<string, number>()
+  /** What happened today, for the fish's daily report. Counted from events only: it costs
+   *  nothing while nothing happens. */
+  let day: Day = dayOf(await orca.storage.get(DAY_KEY).catch(() => null), dateOf(new Date()))
 
   // --- telling the views and the status bar, only when there is something new to tell
 
@@ -193,11 +205,26 @@ export default async function activate(orca: OrcaWorkerApi): Promise<void> {
       workspaceNames.set(workspace.id, workspace.name)
     }
     places = workspaces.map(({ id, kind, name, path }) => ({ id, kind, name, path }))
+    if (workspaces.some((w) => w.projectId && !projectsSeen.has(w.projectId))) {
+      try {
+        const { projects } = await orca.host.call('project.list')
+        isMain = mainCheckouts(projects.filter((project) => project.kind === 'git'))
+        for (const workspace of workspaces) {
+          if (workspace.projectId) {
+            projectsSeen.add(workspace.projectId)
+          }
+        }
+      } catch (error) {
+        // Without the projects every checkout counts as a worktree, as before.
+        orca.log(`projects: ${String(error)}`)
+      }
+    }
     rows = workspaces
       .filter((workspace) => workspace.status)
-      .map(({ kind, name, status }) => ({
+      .map(({ kind, name, status, path, hostId }) => ({
         kind,
         name,
+        main: isMain({ path, hostId }),
         terminalCount: status!.terminalCount,
         lastActivityAt: status!.lastActivityAt
       }))
@@ -348,6 +375,13 @@ export default async function activate(orca: OrcaWorkerApi): Promise<void> {
         pulse(key)
       }
       return
+    }
+    if (known && !known.helper) {
+      const counted = tally(day, dateOf(new Date()), known.state, payload.state, outcome)
+      if (counted !== day) {
+        day = counted
+        void orca.storage.set(DAY_KEY, day).catch(() => undefined)
+      }
     }
     pod = reduce(pod, {
       type: 'agentChanged',
@@ -570,7 +604,7 @@ export default async function activate(orca: OrcaWorkerApi): Promise<void> {
       }
       const { started } = await orca.host.call('agent.resume', {
         workspaceId,
-        agent: agent.kind as 'claude',
+        agent: agent.kind as HostParams<'agent.resume'>['agent'],
         sessionId: agent.sessionId!
       })
       orca.log(`restart ${terminalId}: session ${started ? 'taken up again' : 'not started'}`)
@@ -617,7 +651,12 @@ export default async function activate(orca: OrcaWorkerApi): Promise<void> {
     ]
   }
 
-  orca.panels.handle('pod.care', async () => ({ findings: await care(), canTidy: !demo }))
+  orca.panels.handle('pod.care', async () => ({
+    findings: await care(),
+    canTidy: !demo,
+    // Read through `dayOf`: after midnight yesterday's count is no longer today's.
+    today: demo ? emptyDay(dateOf(new Date())) : dayOf(day, dateOf(new Date()))
+  }))
 
   // Someone clicked "tidy up": one agent, as a chat, with a modest model, away from the
   // person's projects where there is a place for it. Nothing else ever starts an agent.

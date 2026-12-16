@@ -91,12 +91,66 @@ const EN: Sayings = {
   helping: ['On it!', 'Consider it done.', 'Leave it to me.', 'Nearly there, boss.', 'Chop, chop.', 'No problem.']
 }
 
+/** Lines that only fit a part of the day. They join the mood's other lines then, so an orca
+ *  speaks of the hour now and again, not every time. */
+export type Timed = Record<'morning' | 'evening' | 'night', Partial<Record<Mood, readonly string[]>>>
+
+const DE_TIMED: Timed = {
+  morning: {
+    working: ['Früher Wal fängt den Fisch.', 'Erst mal wach werden.', 'Guten Morgen, Schwarm.'],
+    finished: ['Vor dem Frühstück fertig.', 'Der Tag fängt gut an.'],
+    dozing: ['Noch nicht ganz wach.', 'Zu früh für mich.']
+  },
+  evening: {
+    working: ['Den noch, dann Schluss.', 'Die Sonne geht, ich bleib.', 'Abendbrot muss warten.'],
+    finished: ['Pünktlich zum Sonnenuntergang.', 'Schöner Abend dafür.'],
+    dozing: ['Schön, so ein Abendrot.', 'Langsam wird es still.']
+  },
+  night: {
+    working: ['Nachtschicht.', 'Schläft hier keiner?', 'Im Dunkeln jagt es sich gut.', 'Der Mond schaut zu.'],
+    eager: ['Es ist mitten in der Nacht.', 'Morgen bin ich müde.'],
+    asking: ['Bist du noch wach?', 'Psst … eine Frage.'],
+    finished: ['Fertig. Gute Nacht.', 'Jetzt aber ins Bett.'],
+    dozing: ['Gute Nacht.', 'Mond an, Wal aus.', 'Schlaft gut, alle.']
+  }
+}
+
+const EN_TIMED: Timed = {
+  morning: {
+    working: ['Early whale gets the fish.', 'Still waking up.', 'Morning, school.'],
+    finished: ['Done before breakfast.', 'Good start to the day.'],
+    dozing: ['Not quite awake yet.', 'Too early for me.']
+  },
+  evening: {
+    working: ['This one, then I stop.', 'Sun leaves, I stay.', 'Dinner has to wait.'],
+    finished: ['Done by sunset.', 'Lovely evening for it.'],
+    dozing: ['Nice sunset, that.', 'Getting quiet now.']
+  },
+  night: {
+    working: ['Night shift.', 'Does nobody sleep here?', 'Good hunting in the dark.', 'The moon is watching.'],
+    eager: ['It is the middle of the night.', 'I will be tired tomorrow.'],
+    asking: ['Are you still up?', 'Psst … a question.'],
+    finished: ['Done. Good night.', 'Off to bed now.'],
+    dozing: ['Good night.', 'Moon on, whale off.', 'Sleep well, everyone.']
+  }
+}
+
 export function sayingsOf(lang: 'de' | 'en'): Sayings {
   return lang === 'de' ? DE : EN
 }
 
-/** One line for the mood; `pick` is a number from 0 up to (not including) 1. */
-export function sayingFor(sayings: Sayings, mood: Mood, pick: number): string | null {
-  const lines = sayings[mood]
+export function timedOf(lang: 'de' | 'en'): Timed {
+  return lang === 'de' ? DE_TIMED : EN_TIMED
+}
+
+/** One line for the mood; `pick` is a number from 0 up to (not including) 1. `also` are lines
+ *  that fit right now on top of the mood's own. */
+export function sayingFor(
+  sayings: Sayings,
+  mood: Mood,
+  pick: number,
+  also: readonly string[] = []
+): string | null {
+  const lines = [...sayings[mood], ...also]
   return lines[Math.min(lines.length - 1, Math.floor(Math.max(0, pick) * lines.length))] ?? null
 }

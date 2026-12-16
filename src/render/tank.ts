@@ -6,7 +6,7 @@
 // swum, the nose follows the path), the moves are an orca's own (see ./moves), and a hunter
 // snaps a fish whenever its agent shows a sign of life.
 import { behave, needsYou, type Behavior } from '../core/behavior'
-import { daylight, daylightStep, hourOf, NO_DAYLIGHT, type Daylight } from '../core/daylight'
+import { daylight, daylightStep, hourOf, NO_DAYLIGHT, sunAt, type Daylight } from '../core/daylight'
 import { identityKey, identityOf, random, type Identity } from '../core/identity'
 import { sayingFor, type Mood, type Sayings } from '../core/sayings'
 import type { Agent } from '../core/types'
@@ -115,6 +115,8 @@ export type TankOptions = {
   chatter: boolean
   /** The tank follows the clock: sun, dusk, moon and stars. */
   daylight: boolean
+  /** Where the person lives, north to south: it decides how long the tank's days are. */
+  latitude: number
   notes: { waiting: string; blocked: string; failure: string; helper: string }
   sayings: Sayings
   font: string
@@ -526,7 +528,10 @@ export class Tank {
 
     // The time of day, laid over the theme's own sky: night darkens it, dawn and dusk warm
     // the horizon, and the sun or the moon stands where the clock puts it.
-    const light: Daylight = this.options.daylight ? daylight(hourOf(new Date())) : NO_DAYLIGHT
+    const today = new Date()
+    const light: Daylight = this.options.daylight
+      ? daylight(hourOf(today), sunAt(today, this.options.latitude))
+      : NO_DAYLIGHT
     if (p.daySky && light.body.lift >= 0 && light.dark < 1) {
       // A dark theme's sky is a night sky; by day it turns blue, as far as it is day.
       const day = ctx.createLinearGradient(0, 0, 0, line)

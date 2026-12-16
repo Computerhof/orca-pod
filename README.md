@@ -7,9 +7,9 @@ look for you when it needs you, breach when it finishes and sink to the floor wh
 They think out loud now and then, watch each other jump, and get the odd visitor: a boat, a
 seal on an ice floe, a jellyfish. Orcas that finished long ago drift small in the distance. The saddle patch shows who made the agent.
 
-![The Pod in an editor tab, with the demo pod](media/pod-tab.png)
+![The Pod in an editor tab, with the demo pod](media/cover.png)
 
-> Status: `0.4.0`, an early version. It needs Orca 1.4.259 or newer and is tested on
+> Status: `0.5.0`, an early version. It needs Orca 1.4.259 or newer and is tested on
 > Windows; macOS and Linux are untested.
 
 ## Install
@@ -43,6 +43,7 @@ A click on the status bar entry shows or hides the sidebar.
 | Show name tags | on | A tag with the agent's name under each orca |
 | Motion | Full | Full, Calm or Off |
 | Time of day | on | The tank follows your clock: sun, warm light at dawn and dusk, moon and stars at night |
+| Time of day: latitude | 48 | How far north (with a minus: south) you live, in degrees; it sets how long the tank's days are through the year. It is used for nothing else and sent nowhere |
 | Thoughts and guests | on | Thought bubbles and the odd visitor; switch off for a quieter tank |
 | Cleaner fish | on | The small fish that points out what needs tidying; switch off to send it away |
 | Cleaner fish: memory warning | 5 | Below which share of free memory the fish warns, in percent |

@@ -11,18 +11,42 @@ export type Daylight = {
   body: { moon: boolean; across: number; lift: number }
 }
 
-const SUNRISE = 6.5
-const SUNSET = 19.5
+/** When the sun rises and sets, as hours of the local clock. */
+export type Sun = { rise: number; set: number }
+
+/** The middle of the day on the clock. The sun stands highest around noon in winter and
+ *  around one where summer time applies; half past twelve is wrong by at most half an hour
+ *  either way, and the tank needs no more. */
+const MIDDAY = 12.5
+/** Without a latitude the day is as long as at an equinox, a little longer for the twilight. */
+export const EVEN_SUN: Sun = { rise: 6.5, set: 19.5 }
+const DEGREES = Math.PI / 180
+
+/** Sunrise and sunset for a day of the year at a latitude (degrees, south negative), from the
+ *  sun's declination alone: no place, no time zone, no network. Good to about half an hour,
+ *  which is all a toy sky needs. Near the poles the day never gets shorter than two hours or
+ *  longer than twenty-two, so the tank always has a dawn and a dusk. */
+export function sunAt(date: Date, latitude: number): Sun {
+  const start = new Date(date.getFullYear(), 0, 0)
+  const day = Math.round((date.getTime() - start.getTime()) / 86_400_000)
+  const declination = -23.44 * DEGREES * Math.cos((2 * Math.PI * (day + 10)) / 365)
+  const lat = Math.min(89, Math.max(-89, Number.isFinite(latitude) ? latitude : 0)) * DEGREES
+  const cos = Math.min(1, Math.max(-1, -Math.tan(lat) * Math.tan(declination)))
+  const length = Math.min(22, Math.max(2, (2 * Math.acos(cos)) / DEGREES / 15))
+  return { rise: MIDDAY - length / 2, set: MIDDAY + length / 2 }
+}
 
 /** 0 below `from`, 1 above `to`, a straight ramp between. */
 function ramp(value: number, from: number, to: number): number {
   return Math.min(1, Math.max(0, (value - from) / (to - from)))
 }
 
-export function daylight(hour: number): Daylight {
+export function daylight(hour: number, sun: Sun = EVEN_SUN): Daylight {
+  const SUNRISE = sun.rise
+  const SUNSET = sun.set
   const h = ((hour % 24) + 24) % 24
   // Night falls in the two hours after sunset and lifts in the two before sunrise.
-  const dark = h >= 12 ? ramp(h, SUNSET - 0.5, SUNSET + 1.5) : 1 - ramp(h, SUNRISE - 1.5, SUNRISE + 0.5)
+  const dark = h >= (SUNRISE + SUNSET) / 2 ? ramp(h, SUNSET - 0.5, SUNSET + 1.5) : 1 - ramp(h, SUNRISE - 1.5, SUNRISE + 0.5)
   const near = Math.min(Math.abs(h - SUNRISE), Math.abs(h - SUNSET))
   const warm = Math.max(0, 1 - near / 1.5)
   const day = h >= SUNRISE && h < SUNSET

@@ -6,6 +6,15 @@ All notable changes to this project are listed here. The format follows
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-16
+
+### Added
+
+- The tank's days follow the seasons: long in summer, short in winter. A new setting
+  "Time of day: latitude" (48 by default) says how far north or south you live; sunrise and
+  sunset are worked out from it and the date, without a location service or the network.
+- An icon, a cover and screenshots for Orca's plugin page.
+
 ### Changed
 
 - New `CONTRIBUTING.md`; the README names the languages the Pod speaks; `.gitignore` in English.

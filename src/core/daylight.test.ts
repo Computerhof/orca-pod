@@ -1,5 +1,5 @@
 import { assert, test } from 'orca/testing'
-import { daylight, daylightStep, hourOf } from './daylight'
+import { daylight, daylightStep, hourOf, sunAt } from './daylight'
 
 test('noon is bright, midnight dark, and the edges of the day are warm', () => {
   const noon = daylight(12)
@@ -35,4 +35,26 @@ test('the sky is repainted every quarter of an hour, no more', () => {
   assert.equal(daylightStep(at(14, 31)), daylightStep(at(14, 44)))
   assert.notEqual(daylightStep(at(14, 44)), daylightStep(at(14, 45)))
   assert.equal(hourOf(at(14, 30)), 14.5)
+})
+
+test('days are long in summer and short in winter, the other way round down south', () => {
+  const june = new Date(2026, 5, 21)
+  const december = new Date(2026, 11, 21)
+  const length = (date: Date, latitude: number) => {
+    const sun = sunAt(date, latitude)
+    return sun.set - sun.rise
+  }
+  // Central Europe: about sixteen hours in June, about eight in December.
+  assert.ok(Math.abs(length(june, 48) - 15.9) < 0.4)
+  assert.ok(Math.abs(length(december, 48) - 8.1) < 0.4)
+  assert.ok(length(june, -34) < length(december, -34))
+  // The equator barely notices the seasons; the poles keep a dawn and a dusk.
+  assert.ok(Math.abs(length(june, 0) - 12) < 0.1)
+  assert.equal(length(june, 80), 22)
+  assert.equal(length(december, 80), 2)
+  assert.ok(Math.abs(length(june, Number.NaN) - 12) < 0.1)
+  // A winter evening at seven is dark there, a summer one bright.
+  assert.equal(daylight(19, sunAt(december, 48)).dark, 1)
+  assert.equal(daylight(19, sunAt(june, 48)).dark, 0)
+  assert.equal(daylight(19, sunAt(december, 48)).body.moon, true)
 })

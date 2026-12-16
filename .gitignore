@@ -1,7 +1,4 @@
-# Lokale Ideensammlung für eine andere Session (Claude-Code-Mod), nicht Teil dieses Repos
-MOD-IDEEN.md
-
-# Orca-Plugin-Entwicklung
+# Orca plugin development: typings, shots
 .orca/
 node_modules/
 
@@ -10,11 +7,8 @@ node_modules/
 .env.*
 !.env.example
 
-# Entwürfe aus privaten Screenshots
-mockups/
-
-# Lokale Arbeitsliste, privat
+# Local working files, not part of the plugin
 TASKS.md
-
-# Planungsunterlagen, privat
+MOD-IDEEN.md
 docs/
+mockups/

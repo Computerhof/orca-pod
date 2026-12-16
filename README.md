@@ -52,6 +52,15 @@ A click on the status bar entry shows or hides the sidebar.
 | Notify me | off | A desktop notification when an agent needs you (off by default) |
 | Demo pod | off | Made-up orcas instead of your real agents |
 
+## Languages
+
+The Pod speaks **English** and **German**. It follows Orca's language: German when Orca runs
+in German, English for every other language. That covers the tank, the cards, the cleaner
+fish, the status bar and the task the tidy-up bot is given. The names and descriptions of the
+settings are English only.
+
+Another language is a small change; [CONTRIBUTING.md](CONTRIBUTING.md) says how.
+
 ## Families
 
 Agents of one workspace are a family and keep loosely together: side by side when they rest,
@@ -177,6 +186,10 @@ copied, the frame rate follows what is happening (30 for a breach, 12 for ambien
 none when nothing moves), and a hidden view does nothing at all.
 
 Versioning follows SemVer; changes are listed in [CHANGELOG.md](CHANGELOG.md).
+
+## Contributing
+
+Bug reports, ideas and pull requests are welcome: see [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## License
 

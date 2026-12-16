@@ -6,6 +6,10 @@ All notable changes to this project are listed here. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- New `CONTRIBUTING.md`; the README names the languages the Pod speaks; `.gitignore` in English.
+
 ## [0.4.0] - 2026-12-14
 
 ### Added

@@ -46,6 +46,27 @@ export type WorkspaceRow = {
   terminalCount: number
   /** Epoch milliseconds; null when Orca does not know. */
   lastActivityAt: number | null
+  /** The project's own checkout, not a worktree beside it: it can never be removed. */
+  main?: boolean
+}
+
+/** A path as one spelling: Orca names the same folder with either slash, and a drive letter
+ *  in either case. */
+export function pathKey(path: string): string {
+  const plain = path.replace(/\\/g, '/').replace(/\/+$/, '')
+  return /^[A-Za-z]:/.test(plain) ? plain.toLowerCase() : plain
+}
+
+/** The main checkouts among the workspaces: a project's own folder is one, every other
+ *  worktree of the project lies somewhere else. Hosts are told apart, since two machines can
+ *  have the same path. */
+export function mainCheckouts(
+  projects: readonly { path: string; hostId: string | null }[]
+): (workspace: { path: string; hostId: string | null }) => boolean {
+  const key = (item: { path: string; hostId: string | null }) =>
+    `${item.hostId ?? 'local'}|${pathKey(item.path)}`
+  const mains = new Set(projects.map(key))
+  return (workspace) => mains.has(key(workspace))
 }
 
 /** Free memory and disk space, in bytes. */
@@ -161,13 +182,15 @@ export function inspectSystem(
 
 /** Worktrees nobody has touched for a long time, as one finding however many there are: they
  *  cost disk space, and a list of thirty would bury everything else. Folder workspaces are not
- *  counted (they are no checkout that could be removed), nor is one Orca knows no activity of.
+ *  counted (they are no checkout that could be removed), nor is a project's main checkout
+ *  (the same holds for it), nor is one Orca knows no activity of.
  *  Waving it away lasts for the week. */
 export function inspectWorkspaces(rows: readonly WorkspaceRow[], now: number): Finding[] {
   const dormant = rows
     .filter(
       (row) =>
         row.kind === 'worktree' &&
+        !row.main &&
         row.terminalCount === 0 &&
         row.lastActivityAt !== null &&
         now - row.lastActivityAt >= DORMANT_AFTER
@@ -227,8 +250,15 @@ export function inspectVersions(
 }
 
 /** How to ask an agent's program to end, typed into its terminal. Only programs listed here
- *  can be restarted by the fish; for every other it only points the way. */
-const QUIT: Readonly<Record<string, string>> = { claude: '/exit' }
+ *  can be restarted by the fish; for every other it only points the way. Each command is the
+ *  one the program's own documentation or source names; none is guessed. */
+const QUIT: Readonly<Record<string, string>> = {
+  claude: '/exit',
+  codex: '/quit',
+  gemini: '/quit',
+  'qwen-code': '/quit',
+  copilot: '/exit'
+}
 
 export function quitFor(kind: string | null): string | null {
   return (kind && QUIT[kind.toLowerCase()]) || null

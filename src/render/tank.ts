@@ -6,9 +6,17 @@
 // swum, the nose follows the path), the moves are an orca's own (see ./moves), and a hunter
 // snaps a fish whenever its agent shows a sign of life.
 import { behave, needsYou, type Behavior } from '../core/behavior'
-import { daylight, daylightStep, hourOf, NO_DAYLIGHT, sunAt, type Daylight } from '../core/daylight'
+import {
+  daylight,
+  daylightStep,
+  daypartOf,
+  hourOf,
+  NO_DAYLIGHT,
+  sunAt,
+  type Daylight
+} from '../core/daylight'
 import { identityKey, identityOf, random, type Identity } from '../core/identity'
-import { sayingFor, type Mood, type Sayings } from '../core/sayings'
+import { sayingFor, type Mood, type Sayings, type Timed } from '../core/sayings'
 import type { Agent } from '../core/types'
 import { vendorOf } from '../core/vendor'
 import { frameRate, homes, orcaLength, WATERLINE, type Motion, type Point } from './layout'
@@ -119,6 +127,8 @@ export type TankOptions = {
   latitude: number
   notes: { waiting: string; blocked: string; failure: string; helper: string }
   sayings: Sayings
+  /** Lines for the morning, the evening and the night; used while the tank follows the clock. */
+  timed: Timed
   font: string
 }
 
@@ -799,7 +809,12 @@ export class Tank {
   }
 
   private speak(actor: Actor, mood: Mood): void {
-    const line = sayingFor(this.options.sayings, mood, Math.random())
+    const now = new Date()
+    const part = this.options.daylight
+      ? daypartOf(hourOf(now), sunAt(now, this.options.latitude))
+      : null
+    const also = part ? this.options.timed[part][mood] : undefined
+    const line = sayingFor(this.options.sayings, mood, Math.random(), also)
     if (!line) {
       return
     }

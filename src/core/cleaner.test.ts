@@ -5,6 +5,7 @@ import {
   inspectSystem,
   inspectVersions,
   inspectWorkspaces,
+  mainCheckouts,
   parseVersion,
   pending,
   quitFor,
@@ -146,13 +147,33 @@ test('a session older than its program wants a restart, once it is at rest', () 
 
 test('the fish restarts only what it knows how to end and can take up again', () => {
   assert.equal(quitFor('claude'), '/exit')
-  assert.equal(quitFor('codex'), null)
+  assert.equal(quitFor('codex'), '/quit')
+  assert.equal(quitFor('Gemini'), '/quit')
+  assert.equal(quitFor('qwen-code'), '/quit')
+  assert.equal(quitFor('copilot'), '/exit')
+  // A program nobody has checked is left alone.
+  assert.equal(quitFor('opencode'), null)
+  assert.equal(quitFor(null), null)
   const idle = agent('t:1', { state: 'done', sessionId: 's1' })
   assert.equal(restartable(idle), true)
   assert.equal(restartable({ ...idle, state: 'working' }), false)
   assert.equal(restartable({ ...idle, sessionId: null }), false)
-  assert.equal(restartable({ ...idle, kind: 'codex' }), false)
+  assert.equal(restartable({ ...idle, kind: 'codex' }), true)
+  assert.equal(restartable({ ...idle, kind: 'opencode' }), false)
   assert.equal(restartable({ ...idle, key: 'h:w:1' }), false)
+})
+
+test('a project folder is its main checkout, however Orca spells the path', () => {
+  const isMain = mainCheckouts([
+    { path: 'C:\\Users\\me\\shop', hostId: 'local' },
+    { path: '/srv/api/', hostId: 'ssh:box' }
+  ])
+  assert.equal(isMain({ path: 'c:/users/me/shop', hostId: null }), true)
+  assert.equal(isMain({ path: 'C:/Users/me/worktrees/shop/fix', hostId: 'local' }), false)
+  assert.equal(isMain({ path: '/srv/api', hostId: 'ssh:box' }), true)
+  // The same path on another machine is another folder; case matters off Windows.
+  assert.equal(isMain({ path: '/srv/api', hostId: 'local' }), false)
+  assert.equal(isMain({ path: '/srv/API', hostId: 'ssh:box' }), false)
 })
 
 test('worktrees nobody touched for a month are one finding, the oldest named first', () => {
@@ -171,7 +192,8 @@ test('worktrees nobody touched for a month are one finding, the oldest named fir
     row('older', 90),
     row('unknown', null),
     row('open', 60, { terminalCount: 1 }),
-    row('notes', 80, { kind: 'folder' })
+    row('notes', 80, { kind: 'folder' }),
+    row('home', 200, { main: true })
   ]
   const found = inspectWorkspaces(rows, now)
   assert.equal(found.length, 1)

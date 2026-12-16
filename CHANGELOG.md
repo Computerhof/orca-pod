@@ -6,6 +6,23 @@ All notable changes to this project are listed here. The format follows
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-12-16
+
+### Added
+
+- The cleaner fish restarts more agents on a click: Codex, Gemini CLI, Qwen Code and GitHub
+  Copilot CLI, besides Claude Code. Their quit commands come from each program's own
+  documentation or source; only Claude Code's has been tried.
+- A daily report in the cleaner fish's list: how many turns ended, how many failed and how
+  often an agent asked for you today.
+- Thoughts that fit the hour: in the morning, in the evening and at night the orcas now and
+  again remark on it. They follow the tank's own sunrise and sunset, and stop with "Time of day".
+
+### Fixed
+
+- "Workspaces nobody uses" no longer names a project's own folder (its main checkout), which
+  can never be removed.
+
 ## [0.5.1] - 2026-12-16
 
 ### Changed

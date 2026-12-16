@@ -511,3 +511,71 @@ test('an agent that does not end is not started a second time', async () => {
   await settle()
   await worker.deactivate()
 })
+
+test('a project folder left alone is not called a dormant workspace', async () => {
+  main.PROBE.read = async () => ({ memFree: 8, memTotal: 16, diskFree: 500e9, diskTotal: 1000e9 })
+  const long = Date.now() - 90 * 86_400_000
+  const workspace = (id: string, path: string) => ({
+    id,
+    kind: 'worktree',
+    name: id,
+    projectId: 'p1',
+    path,
+    branch: 'main',
+    hostId: 'local',
+    status: { state: 'inactive', unread: false, terminalCount: 0, lastActivityAt: long }
+  })
+  const mock = host()
+  mock.respond('workspace.list', {
+    workspaces: [workspace('home', 'C:/code/shop'), workspace('fix', 'C:/code/worktrees/shop/fix')],
+    truncated: false
+  })
+  mock.respond('project.list', {
+    projects: [{ id: 'p1', name: 'shop', kind: 'git', hostId: 'local', path: 'C:\\code\\shop' }],
+    truncated: false
+  })
+  const worker = await mountWorker(main, { host: mock, events: EVENTS })
+  type Care = { findings: { kind: string; count?: number; names?: string[] }[] }
+  const care = (await worker.request('pod.care', {})) as Care
+  const dormant = care.findings.find((f) => f.kind === 'dormant')
+  assert.equal(dormant?.count, 1)
+  assert.deepEqual(dormant?.names, ['fix'])
+  // The projects are asked for once, not with every listing.
+  await worker.emit('workspace.created', {
+    workspaceId: 'x',
+    workspaceListId: 'x',
+    kind: 'worktree',
+    path: 'C:/code/worktrees/shop/x',
+    branch: 'x'
+  })
+  await settle()
+  assert.equal(mock.callsOf('project.list').length, 1)
+  await worker.deactivate()
+})
+
+test('the cleaner fish keeps count of the day: what ended, what failed, who asked', async () => {
+  const mock = host()
+  const worker = await mountWorker(main, { host: mock, events: EVENTS })
+  const event = (state: 'working' | 'waiting' | 'done', at: number, outcome?: 'success' | 'failure') => ({
+    workspaceId: 'w1',
+    workspaceListId: 'w1',
+    paneKey: 'p1',
+    terminalId: 't1',
+    state,
+    receivedAt: at,
+    mainAgent: { state, stateStartedAt: at, ...(outcome ? { outcome } : {}) }
+  })
+  await worker.emit('agent.status.changed', event('waiting', 20))
+  await worker.emit('agent.status.changed', event('working', 30))
+  // A repeat of the same status is nothing new.
+  await worker.emit('agent.status.changed', event('working', 30))
+  await worker.emit('agent.status.changed', event('done', 40, 'success'))
+  await worker.emit('agent.status.changed', event('working', 50))
+  await worker.emit('agent.status.changed', event('done', 60, 'failure'))
+  const care = (await worker.request('pod.care', {})) as { today: Record<string, unknown> }
+  assert.equal(care.today.finished, 1)
+  assert.equal(care.today.failed, 1)
+  assert.equal(care.today.asked, 1)
+  await settle()
+  await worker.deactivate()
+})

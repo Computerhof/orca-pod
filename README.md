@@ -9,7 +9,7 @@ seal on an ice floe, a jellyfish. Orcas that finished long ago drift small in th
 
 ![The Pod in an editor tab, with the demo pod](media/cover.png)
 
-> Status: `0.5.1`, an early version. It needs Orca 1.4.259 or newer and is tested on
+> Status: `0.6.0`, an early version. It needs Orca 1.4.259 or newer and is tested on
 > Windows; macOS and Linux are untested.
 
 ## Install
@@ -78,21 +78,36 @@ When it finds something it swims to that orca and carries an amber mark with a n
 | An agent that may hang | Working, but no sign of life for 45 minutes |
 | An agent that runs an old program | Its program (Claude Code, Codex, ...) was updated since its session began; named once the agent is at rest |
 | An agent left lying around | Finished more than a day ago, its terminal still open |
-| Workspaces nobody uses | Git worktrees without a terminal, untouched for over 30 days; one note for all of them, with a tidy-up bot that checks which can go |
+| Workspaces nobody uses | Git worktrees without a terminal, untouched for over 30 days; one note for all of them, with a tidy-up bot that checks which can go. A project's own folder (its main checkout) is never named: it cannot be removed |
 | A machine short of memory | Less than 5 % of the memory free (a setting) |
 | A machine short of disk space | Less than 5 % or less than 10 GB free where your home folder is |
 
 Click the fish for the list. "Go" takes you to the agent, "Done" waves the note away until
 that agent changes state (for the machine: until the next day).
 
+Below the notes the list says how the day went so far: "Today: 12 done · 1 failed · 3
+questions". The worker counts this from the status changes Orca reports while it runs, so a
+change it did not see (Orca closed, the plugin off) is not in it. The count starts over at
+midnight.
+
 To notice updates the worker asks the installed agent programs for their version
 (`claude --version` and the like), at most every half hour and only while a Pod view is open,
 and remembers under which version each session began. It reads no terminal for this.
 
-For Claude Code the fish offers "Restart": it goes to the agent's terminal, types `/exit` (Orca
-closes the terminal with the program), waits until Orca no longer lists the agent, and takes
-the session up again in a new terminal. If the agent does not end, nothing more happens. Other
-agents get "Go" only, until someone adds how to end them (`QUIT` in `src/core/cleaner.ts`).
+For some agents the fish offers "Restart": it goes to the agent's terminal, types the
+program's quit command, waits until Orca no longer lists the agent, and takes the session up
+again in a new terminal. If the agent does not end, nothing more happens.
+
+| Agent | Quit command | Tried |
+|---|---|---|
+| Claude Code | `/exit` | yes, on Windows |
+| Codex | `/quit` | no, taken from its source |
+| Gemini CLI | `/quit` | no, taken from its documentation |
+| Qwen Code | `/quit` | no, taken from its documentation |
+| GitHub Copilot CLI | `/exit` | no, taken from its documentation |
+
+Other agents get "Go" only, until someone adds how to end them (`QUIT` in
+`src/core/cleaner.ts`). A report on how the untried ones behave is welcome.
 
 For the machine the fish offers a "Tidy-up bot": an agent asked to find out what uses the
 memory or the space and to propose what can go. It is told to delete or end nothing without
@@ -147,11 +162,11 @@ is doing and for how long.
 | Capability | Why |
 |---|---|
 | `agent:read` | List agents and hear status changes |
-| `workspace:read` | List all workspaces and hear them open and close |
+| `workspace:read` | List all workspaces and projects and hear workspaces open and close |
 | `workspace:write` | Only to focus the terminal of an orca you click; it opens, renames and runs nothing else |
 | `terminal:send` | Only when you click "Restart" on the cleaner fish: it types the program's quit command into that one terminal |
 | `agent:launch` | Only for that same click: it takes the session up again in a new terminal |
-| `storage:own` | Remember the status bar language, the cleaner fish's notes you waved away, and the program version each session began under |
+| `storage:own` | Remember the status bar language, the cleaner fish's notes you waved away, the program version each session began under, and the day's count |
 | `settings:own` | Its own settings |
 | `notifications:show` | Only for the optional "Notify me" setting, which is off by default |
 

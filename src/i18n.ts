@@ -1,4 +1,5 @@
 // Every sentence the Pod says, in German and English. Pure: no Orca API, no DOM.
+import type { Day } from './core/day'
 import { needsYou } from './core/behavior'
 import type { Finding } from './core/cleaner'
 import type { Agent, Summary } from './core/types'
@@ -26,6 +27,8 @@ const TEXT = {
     cleaner: {
       name: 'Putzerfisch',
       clean: 'Alles sauber.',
+      today: (parts: string) => `Heute: ${parts}`,
+      asked: (n: number) => (n === 1 ? '1 Rückfrage' : `${n} Rückfragen`),
       found: (n: number) => (n === 1 ? '1 Hinweis' : `${n} Hinweise`),
       forgotten: (name: string, time: string) => `${name} wartet seit ${time} auf dich`,
       stuck: (name: string, time: string) => `${name} jagt, aber seit ${time} ohne Lebenszeichen`,
@@ -81,6 +84,8 @@ const TEXT = {
     cleaner: {
       name: 'Cleaner fish',
       clean: 'All clean.',
+      today: (parts: string) => `Today: ${parts}`,
+      asked: (n: number) => (n === 1 ? '1 question' : `${n} questions`),
       found: (n: number) => (n === 1 ? '1 note' : `${n} notes`),
       forgotten: (name: string, time: string) => `${name} has waited ${time} for you`,
       stuck: (name: string, time: string) => `${name} hunts, but gave no sign of life for ${time}`,
@@ -205,6 +210,17 @@ export function tidyPrompt(
     bytes(finding?.free ?? 0, lang),
     bytes(finding?.total ?? 0, lang)
   )
+}
+
+/** The fish's daily report in one line, or null when nothing happened yet today. */
+export function dayText(day: Pick<Day, 'finished' | 'failed' | 'asked'>, lang: Lang): string | null {
+  const t = TEXT[lang]
+  const parts = [
+    day.finished > 0 ? t.succeeded(day.finished) : null,
+    day.failed > 0 ? t.failed(day.failed) : null,
+    day.asked > 0 ? t.cleaner.asked(day.asked) : null
+  ].filter((part): part is string => part !== null)
+  return parts.length > 0 ? t.cleaner.today(parts.join(' · ')) : null
 }
 
 /** What the pointer shows over the cleaner fish. */

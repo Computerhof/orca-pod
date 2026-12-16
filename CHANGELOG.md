@@ -6,6 +6,12 @@ All notable changes to this project are listed here. The format follows
 
 ## [Unreleased]
 
+## [0.5.1] - 2026-12-16
+
+### Changed
+
+- Light theme: a blue day sky and a stronger sun, so the sun shows, and a night that is dark instead of grey.
+
 ## [0.5.0] - 2026-12-16
 
 ### Added

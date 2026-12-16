@@ -543,7 +543,7 @@ export class Tank {
       ctx.globalAlpha = 1
     }
     if (light.dark > 0) {
-      ctx.fillStyle = `rgba(6,9,22,${0.6 * light.dark})`
+      ctx.fillStyle = `rgba(6,9,22,${p.night * light.dark})`
       ctx.fillRect(0, 0, w, line + 10)
       // Stars: the same few every night, so they do not jump from one painting to the next.
       ctx.fillStyle = `rgba(255,255,255,${0.75 * light.dark})`
@@ -567,7 +567,7 @@ export class Tank {
       const bx = w * (0.08 + 0.84 * light.body.across)
       const by = line - 6 - (line - 16) * 0.8 * light.body.lift
       const size = Math.max(5, Math.min(11, line * 0.14))
-      ctx.fillStyle = light.body.moon ? '#e9edf5' : light.warm > 0.3 ? '#ffb86b' : '#ffe9a3'
+      ctx.fillStyle = light.body.moon ? '#e9edf5' : light.warm > 0.3 ? '#ffb86b' : p.sun
       ctx.beginPath()
       ctx.arc(bx, by, size, 0, Math.PI * 2)
       ctx.fill()

@@ -2,7 +2,7 @@
   "manifestVersion": 2,
   "id": "pod",
   "name": "Pod",
-  "version": "0.5.0",
+  "version": "0.5.1",
   "description": "Every running agent is an orca in an aquarium. Watch them hunt, doze, breach and nudge the glass when they need you.",
   "author": { "name": "Computerhof" },
   "license": "MIT",

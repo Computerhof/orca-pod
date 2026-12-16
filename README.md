@@ -9,7 +9,7 @@ seal on an ice floe, a jellyfish. Orcas that finished long ago drift small in th
 
 ![The Pod in an editor tab, with the demo pod](media/cover.png)
 
-> Status: `0.5.0`, an early version. It needs Orca 1.4.259 or newer and is tested on
+> Status: `0.5.1`, an early version. It needs Orca 1.4.259 or newer and is tested on
 > Windows; macOS and Linux are untested.
 
 ## Install

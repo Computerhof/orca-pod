@@ -4,9 +4,12 @@ export type Scheme = 'light' | 'dark'
 
 export type Palette = {
   sky: readonly [string, string]
-  /** The sky by daylight, laid over `sky` when the tank follows the clock; null when the
-   *  theme's own sky already is a day sky. */
+  /** The sky by daylight, laid over `sky` when the tank follows the clock; null leaves the
+   *  theme's own sky as it is. */
   daySky: readonly [string, string] | null
+  /** How strongly night darkens the sky, 0 to 1: a pale sky needs more to become night. */
+  night: number
+  sun: string
   water: readonly [string, string, string, string]
   waterline: string
   ray: string
@@ -33,6 +36,8 @@ export type Palette = {
 const DARK: Palette = {
   sky: ['#20222f', '#2a3346'],
   daySky: ['#27405f', '#3d6690'],
+  night: 0.6,
+  sun: '#ffe9a3',
   water: ['#1c5270', '#133a58', '#0d2238', '#0a1524'],
   waterline: 'rgba(143,208,238,0.55)',
   ray: 'rgba(191,230,255,0.15)',
@@ -58,7 +63,9 @@ const DARK: Palette = {
 
 const LIGHT: Palette = {
   sky: ['#eef3f8', '#d6e6f2'],
-  daySky: null,
+  daySky: ['#cfe4f5', '#a9d2ee'],
+  night: 0.88,
+  sun: '#ffc234',
   water: ['#8fd0e8', '#5fa9cf', '#3c7fae', '#2a5f8c'],
   waterline: 'rgba(255,255,255,0.85)',
   ray: 'rgba(255,255,255,0.22)',

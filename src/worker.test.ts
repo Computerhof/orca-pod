@@ -579,3 +579,155 @@ test('the cleaner fish keeps count of the day: what ended, what failed, who aske
   await settle()
   await worker.deactivate()
 })
+
+// --- the optional senses: off until their setting is on
+
+const resting = [
+  { terminalId: 't1', title: 'api-tests', agent: 'claude', state: 'done', stateStartedAt: 10, sessionId: 's1' }
+]
+const SENSE_CALLS = ['agent.listSessions', 'automation.list', 'terminal.read', 'automation.create']
+type Sensed = {
+  findings: { kind: string; key: string | null; session?: string; restart?: boolean }[]
+  tokens?: Record<string, number>
+  tokensToday?: number
+  automations?: { name: string; nextRunAt: number }[]
+  glimpse: boolean
+}
+
+test('with every extra off the Pod reads no history, no automations and no terminal', async () => {
+  const mock = host({ agents: resting })
+  const worker = await mountWorker(main, { host: mock, events: EVENTS })
+  const care = (await worker.request('pod.care', {})) as Sensed
+  assert.equal(care.glimpse, false)
+  assert.equal(care.tokens, undefined)
+  assert.equal(care.automations, undefined)
+  assert.deepEqual(await worker.request('pod.glimpse', { key: 't:t1' }), { mood: null })
+  for (const method of SENSE_CALLS) {
+    assert.equal(mock.callsOf(method as 'terminal.read').length, 0, method)
+  }
+  await settle()
+  await worker.deactivate()
+})
+
+test('token appetite: tokens per agent, the day\'s sum, and a session cut short can be resumed', async () => {
+  const working = [
+    { terminalId: 't1', title: 'api-tests', agent: 'claude', state: 'working', stateStartedAt: 10, sessionId: 's1' },
+    { terminalId: 't2', title: 'docs', agent: 'claude', state: 'working', stateStartedAt: 10, sessionId: 's2' }
+  ]
+  const mock = host({ settings: { appetite: true }, agents: working })
+  const session = (sessionId: string, totalTokens: number, running: boolean) => ({
+    sessionId,
+    agent: 'claude',
+    title: 'x',
+    workspaceId: 'w1',
+    hostId: 'local',
+    branch: null,
+    createdAt: null,
+    updatedAt: Date.now(),
+    messageCount: 3,
+    totalTokens,
+    running
+  })
+  mock.respond('agent.listSessions', {
+    sessions: [session('s1', 1_500_000, true), session('s2', 40_000, false)],
+    truncated: false
+  })
+  const worker = await mountWorker(main, { host: mock, events: EVENTS })
+  let care = (await worker.request('pod.care', {})) as Sensed
+  assert.deepEqual(care.tokens, { 't:t1': 1_500_000, 't:t2': 40_000 })
+  assert.equal(care.tokensToday, 1_540_000)
+  assert.deepEqual(care.findings.filter((f) => f.kind === 'interrupted'), [])
+  // The second agent vanishes in the middle of its work.
+  mock.respond('agents.list', { agents: [working[0]] })
+  await worker.emit('workspace.created', {
+    workspaceId: 'x',
+    workspaceListId: 'x',
+    kind: 'worktree',
+    path: '/x',
+    branch: 'x'
+  })
+  await settle()
+  care = (await worker.request('pod.care', {})) as Sensed
+  const cut = care.findings.filter((f) => f.kind === 'interrupted')
+  assert.deepEqual(cut.map((f) => f.session), ['s2'])
+  // The history is asked once in a while, not with every look.
+  assert.equal(mock.callsOf('agent.listSessions').length, 1)
+  mock.respond('agent.resume', { terminalId: 't9', started: true })
+  assert.deepEqual(await worker.request('pod.resume', { sessionId: 's2' }), { started: true })
+  assert.deepEqual(mock.callsOf('agent.resume'), [{ workspaceId: 'w1', agent: 'claude', sessionId: 's2' }])
+  // A session the fish never lost is not resumed on anyone's word.
+  assert.deepEqual(await worker.request('pod.resume', { sessionId: 'other' }), { started: false })
+  await settle()
+  await worker.deactivate()
+})
+
+test('automations in the tank: the next runs, the soonest first', async () => {
+  const mock = host({ settings: { automations: true } })
+  const automation = (name: string, nextRunAt: number | null, enabled = true) => ({
+    id: name,
+    name,
+    agent: 'claude',
+    prompt: '',
+    promptTruncated: false,
+    projectId: null,
+    hostId: null,
+    workspaceId: null,
+    workspaceMode: 'existing',
+    schedule: '0 9 * * 1',
+    timezone: 'UTC',
+    enabled,
+    nextRunAt,
+    lastRunAt: null,
+    createdByThisPlugin: false
+  })
+  const soon = Date.now() + 600_000
+  mock.respond('automation.list', {
+    automations: [automation('late', soon + 9_000_000), automation('soon', soon), automation('off', soon, false), automation('none', null)],
+    truncated: false
+  })
+  const worker = await mountWorker(main, { host: mock, events: EVENTS })
+  const care = (await worker.request('pod.care', {})) as Sensed
+  assert.deepEqual(care.automations?.map((each) => each.name), ['soon', 'late'])
+  await settle()
+  await worker.deactivate()
+})
+
+test('read terminals: a glimpse is one word, and a resting agent whose program asks for an update is named', async () => {
+  const both = [
+    ...resting,
+    { terminalId: 't2', title: 'docs', agent: 'claude', state: 'working', stateStartedAt: 10, sessionId: 's2' }
+  ]
+  const mock = host({ settings: { terminalText: true }, agents: both })
+  mock.respond('terminal.read', { lines: ['Tests: 2 failed, 9 passed', 'Update available! Run `claude update`'], truncated: false })
+  const worker = await mountWorker(main, { host: mock, events: EVENTS })
+  const care = (await worker.request('pod.care', {})) as Sensed
+  assert.equal(care.glimpse, true)
+  const notes = care.findings.filter((f) => f.kind === 'outdated')
+  assert.deepEqual(notes.map((f) => f.key), ['t:t1'])
+  assert.equal(notes[0]?.restart, true)
+  // Only the resting agent's terminal was read for that, and only its newest lines.
+  assert.deepEqual(mock.callsOf('terminal.read'), [{ terminalId: 't1', maxLines: 30 }])
+  assert.deepEqual(await worker.request('pod.glimpse', { key: 't:t2' }), { mood: 'testsRed' })
+  // A second glimpse right away reads nothing; nor does one at an agent at rest.
+  assert.deepEqual(await worker.request('pod.glimpse', { key: 't:t2' }), { mood: null })
+  assert.deepEqual(await worker.request('pod.glimpse', { key: 't:t1' }), { mood: null })
+  assert.equal(mock.callsOf('terminal.read').length, 2)
+  await settle()
+  await worker.deactivate()
+})
+
+test('weekly tidy-up: the setting creates one automation and switching it off deletes it', async () => {
+  const mock = host({ settings: { weeklyTidy: true } })
+  mock.respond('automation.create', { automationId: 'a1' })
+  mock.respond('automation.delete', { deleted: true })
+  const worker = await mountWorker(main, { host: mock, events: EVENTS })
+  await settle()
+  const created = mock.callsOf('automation.create') as { agent: string; schedule: string; prompt: string }[]
+  assert.equal(created.length, 1)
+  assert.equal(created[0]?.agent, 'claude')
+  assert.equal(created[0]?.schedule, '0 9 * * 1')
+  assert.ok(created[0]?.prompt.includes('Remove and end nothing'))
+  assert.equal(mock.callsOf('automation.delete').length, 0)
+  await settle()
+  await worker.deactivate()
+})

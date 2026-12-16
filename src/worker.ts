@@ -7,8 +7,9 @@
 // spaces listings out, and it stays silent unless something a view can see has changed.
 import type { OrcaWorkerApi, PluginEvents } from 'orca/worker'
 import type { HostParams } from 'orca/host'
-import { dateOf, dayOf, emptyDay, tally, type Day } from './core/day'
+import { dateOf, tally, weekOf, type Day } from './core/day'
 import { demoAgents } from './core/demo'
+import { afterPod, afterTurn, earnedOf, featsOf, type Feats } from './core/feats'
 import { needsYou } from './core/behavior'
 import {
   inspect,
@@ -27,6 +28,7 @@ import { agentKey, emptyPod, reduce, snapshot } from './core/pod'
 import type { Agent, AgentState, PodSnapshot, PodState } from './core/types'
 import { langOf, nameOf, statusBarText, statusBarTone, text, tidyPrompt, type Lang } from './i18n'
 import { cliLauncher, type Launcher } from './launcher'
+import { senses } from './senses'
 import { nodeProbe, type Probe } from './system'
 import { nodeVersions, type VersionProbe } from './versions'
 import type { ViewHealth } from './protocol'
@@ -66,6 +68,7 @@ export const TIMING = {
 const BEGAN_KEY = 'cleaner.began'
 /** Where the day's count is kept, so a restart of the worker does not start it over. */
 const DAY_KEY = 'cleaner.day'
+const FEATS_KEY = 'cleaner.feats'
 
 /** Where the worker reads how the machine is doing; tests put their own here. */
 export const PROBE: { read: Probe; version: VersionProbe } = {
@@ -91,6 +94,8 @@ export default async function activate(orca: OrcaWorkerApi): Promise<void> {
   let demo = (await orca.settings.get('demo')) === true
   let notify = (await orca.settings.get('notify')) === true
   const workspaceNames = new Map<string, string>()
+  /** The project of each workspace, where Orca names one: a tab can show one project alone. */
+  const workspaceProjects = new Map<string, string>()
   /** Every workspace of the last full listing: where a tidy-up agent could run. */
   let places: Place[] = []
   /** The same workspaces as the cleaner fish needs them: who has lain untouched for how long. */
@@ -104,9 +109,18 @@ export default async function activate(orca: OrcaWorkerApi): Promise<void> {
   /** When each agent was last heard from; the cleaner fish reads it. */
   const startedAt = Date.now()
   const heardAt = new Map<string, number>()
+  /** The optional senses: session history, automations, terminal text. Off until switched on. */
+  const extra = senses(orca)
   /** What happened today, for the fish's daily report. Counted from events only: it costs
    *  nothing while nothing happens. */
-  let day: Day = dayOf(await orca.storage.get(DAY_KEY).catch(() => null), dateOf(new Date()))
+  let feats: Feats = featsOf(await orca.storage.get(FEATS_KEY).catch(() => null))
+  function keep(next: Feats): void {
+    if (next !== feats) {
+      feats = next
+      void orca.storage.set(FEATS_KEY, feats).catch(() => undefined)
+    }
+  }
+  let week: Day[] = weekOf(await orca.storage.get(DAY_KEY).catch(() => null), dateOf(new Date()))
 
   // --- telling the views and the status bar, only when there is something new to tell
 
@@ -116,11 +130,14 @@ export default async function activate(orca: OrcaWorkerApi): Promise<void> {
   function current(): PodSnapshot {
     return demo
       ? snapshot(reduce(emptyPod, { type: 'synced', agents: demoAgents(Date.now()) }))
-      : snapshot(pod)
+      : snapshot(pod, Object.fromEntries(workspaceProjects))
   }
 
   function publish(): void {
     const now = current()
+    if (!demo) {
+      keep(afterPod(feats, now.summary.working, dateOf(new Date())))
+    }
     const posted = JSON.stringify(now)
     if (posted !== lastPosted) {
       lastPosted = posted
@@ -201,8 +218,12 @@ export default async function activate(orca: OrcaWorkerApi): Promise<void> {
       withStatus ? { includeStatus: true } : {}
     )
     workspaceNames.clear()
+    workspaceProjects.clear()
     for (const workspace of workspaces) {
       workspaceNames.set(workspace.id, workspace.name)
+      if (workspace.project) {
+        workspaceProjects.set(workspace.id, workspace.project)
+      }
     }
     places = workspaces.map(({ id, kind, name, path }) => ({ id, kind, name, path }))
     if (workspaces.some((w) => w.projectId && !projectsSeen.has(w.projectId))) {
@@ -252,12 +273,16 @@ export default async function activate(orca: OrcaWorkerApi): Promise<void> {
       )
       agents.push(...listed.flat())
     }
+    const before = pod
     pod = reduce(pod, { type: 'synced', agents })
+    extra.compare(before, pod)
   }
 
   async function syncWorkspace(workspaceId: string): Promise<void> {
     const agents = await listWorkspace(workspaceId)
+    const before = pod
     pod = reduce(pod, { type: 'workspaceSynced', workspaceId, agents })
+    extra.compare(before, pod)
   }
 
   // --- one round of listings at a time, spaced out, merging every request made meanwhile
@@ -377,10 +402,17 @@ export default async function activate(orca: OrcaWorkerApi): Promise<void> {
       return
     }
     if (known && !known.helper) {
-      const counted = tally(day, dateOf(new Date()), known.state, payload.state, outcome)
-      if (counted !== day) {
-        day = counted
-        void orca.storage.set(DAY_KEY, day).catch(() => undefined)
+      // Read through `weekOf`: after midnight the last day is no longer today.
+      const date = dateOf(new Date())
+      const days = weekOf(week, date)
+      const today = days[days.length - 1]!
+      const counted = tally(today, date, known.state, payload.state, outcome)
+      if (counted !== today) {
+        week = [...days.slice(0, -1), counted]
+        void orca.storage.set(DAY_KEY, week).catch(() => undefined)
+        if (payload.state === 'done') {
+          keep(afterTurn(feats, { failed: outcome === 'failure', hour: new Date().getHours(), week }))
+        }
       }
     }
     pod = reduce(pod, {
@@ -443,6 +475,9 @@ export default async function activate(orca: OrcaWorkerApi): Promise<void> {
   })
 
   orca.settings.onDidChange(({ key }) => {
+    if (key === 'weeklyTidy') {
+      void extra.weekly(weeklyPlan)
+    }
     if (key === 'notify') {
       void orca.settings.get('notify').then((value) => {
         notify = value === true
@@ -651,12 +686,56 @@ export default async function activate(orca: OrcaWorkerApi): Promise<void> {
     ]
   }
 
-  orca.panels.handle('pod.care', async () => ({
-    findings: await care(),
-    canTidy: !demo,
-    // Read through `dayOf`: after midnight yesterday's count is no longer today's.
-    today: demo ? emptyDay(dateOf(new Date())) : dayOf(day, dateOf(new Date()))
+  orca.panels.handle('pod.care', async () => {
+    const findings = await care()
+    if (demo) {
+      return { findings, canTidy: false, ...report(), feats: [], glimpse: false }
+    }
+    const { findings: sensed, ...more } = await extra.sense(Object.values(pod.agents), Date.now())
+    for (const finding of sensed) {
+      // A program that asks for an update in its terminal: the same note as an old version,
+      // unless the version check already says so.
+      if (finding.kind === 'outdated') {
+        if (findings.some((known) => known.kind === 'outdated' && known.key === finding.key)) {
+          continue
+        }
+        const agent = finding.key ? pod.agents[finding.key] : undefined
+        findings.push(canRestart && agent && restartable(agent) ? { ...finding, restart: true } : finding)
+      } else {
+        findings.push(finding)
+      }
+    }
+    return { findings, canTidy: true, ...report(), feats: earnedOf(feats), ...more }
+  })
+
+  orca.panels.handle('pod.glimpse', async (input) => ({
+    mood: demo ? null : await extra.glimpse(pod.agents[input.key]).catch(() => null)
   }))
+
+  orca.panels.handle('pod.resume', async (input) => {
+    const started = !demo && (await extra.resume(input.sessionId))
+    if (started) {
+      want('all')
+    }
+    return { started }
+  })
+
+  /** What the weekly tidy-up automation would run: the fish's own agent, in the fish's home
+   *  when it has one. */
+  const weeklyPlan = async () => {
+    const agent = agentFor(await orca.settings.get('cleanerAgent'))
+    const home = placeFor(places, await orca.settings.get('cleanerWorkspace'), null)
+    return agent
+      ? { agent, prompt: text(lang).cleaner.weeklyPrompt, ...(home ? { workspaceId: home.id } : {}) }
+      : null
+  }
+  void extra.weekly(weeklyPlan)
+
+  /** Today's count and the week it ends, oldest day first. */
+  function report(): { today: Day; week: Day[] } {
+    const days = weekOf(demo ? [] : week, dateOf(new Date()))
+    return { today: days[days.length - 1]!, week: days }
+  }
 
   // Someone clicked "tidy up": one agent, as a chat, with a modest model, away from the
   // person's projects where there is a place for it. Nothing else ever starts an agent.

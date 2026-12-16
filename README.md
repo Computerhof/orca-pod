@@ -9,7 +9,7 @@ seal on an ice floe, a jellyfish. Orcas that finished long ago drift small in th
 
 ![The Pod in an editor tab, with the demo pod](media/cover.png)
 
-> Status: `0.6.0`, an early version. It needs Orca 1.4.259 or newer and is tested on
+> Status: `0.7.0`, an early version. It needs Orca 1.4.259 or newer and is tested on
 > Windows; macOS and Linux are untested.
 
 ## Install
@@ -44,6 +44,7 @@ A click on the status bar entry shows or hides the sidebar.
 | Motion | Full | Full, Calm or Off |
 | Time of day | on | The tank follows your clock: sun, warm light at dawn and dusk, moon and stars at night |
 | Time of day: latitude | 48 | How far north (with a minus: south) you live, in degrees; it sets how long the tank's days are through the year. It is used for nothing else and sent nowhere |
+| Scenery | Ocean | Where the pod lives: the open ocean, a coral reef or a polar sea |
 | Thoughts and guests | on | Thought bubbles and the odd visitor; switch off for a quieter tank |
 | Cleaner fish | on | The small fish that points out what needs tidying; switch off to send it away |
 | Cleaner fish: memory warning | 5 | Below which share of free memory the fish warns, in percent |
@@ -52,15 +53,47 @@ A click on the status bar entry shows or hides the sidebar.
 | Cleaner fish: tidy-up workspace | empty | Where the tidy-up agent runs; empty picks a folder workspace |
 | Notify me | off | A desktop notification when an agent needs you (off by default) |
 | Demo pod | off | Made-up orcas instead of your real agents |
+| Extra: token appetite | off | Reads the list of your agent sessions; see [Extras](#extras) |
+| Extra: automations in the tank | off | Reads your automations; see [Extras](#extras) |
+| Extra: read terminals | off | Reads the newest lines of agent terminals; see [Extras](#extras) |
+| Extra: weekly tidy-up | off | Creates one Orca automation; see [Extras](#extras) |
 
 ## Languages
 
-The Pod speaks **English** and **German**. It follows Orca's language: German when Orca runs
-in German, English for every other language. That covers the tank, the cards, the cleaner
-fish, the status bar and the task the tidy-up bot is given. The names and descriptions of the
+The Pod speaks **English**, **German**, **French**, **Spanish** and **Italian**. It follows
+Orca's language: the same language when Orca runs in one of these, English for every other
+language. That covers the tank, the cards, the cleaner fish, the status bar and the task the
+tidy-up bot is given. The names and descriptions of the
 settings are English only.
 
 Another language is a small change; [CONTRIBUTING.md](CONTRIBUTING.md) says how.
+
+## The tank
+
+The scenery is a setting: the open ocean, a coral reef with corals and a starfish, or a polar
+sea with floes and an iceberg. While "Time of day" is on the tank also knows the calendar: it
+snows in winter (over the polar sea all year), the boat's crew dresses up at Christmas, and at
+the turn of the year rockets go up once it is dark.
+
+A shoal swims in the distance; the more orcas hunt, the more fish it has. Now and then a guest
+passes through: a boat, a seal on a floe, a jellyfish, a sea turtle.
+
+Each feat the pod earns lies on the seabed as a shell, and the cleaner fish's list names them:
+
+| Feat | Earned when |
+|---|---|
+| Night shift | A turn ended between 11 pm and 4 am |
+| Early whale | A turn ended between 4 and 7 in the morning |
+| Green wave | Ten turns in a row ended without a failure |
+| Big catch | 25 turns ended in one day |
+| Full house | Five orcas hunted at once |
+| Whole week | Something got done on seven days in a row |
+
+## One project per tab
+
+A Pod tab shows every agent, like the sidebar. With agents of more than one project a small
+chooser at the top of the tab narrows it to one project; the `.pod` file remembers the choice
+(`{"project": "name"}`), so you can keep one tab per project. The sidebar always shows all.
 
 ## Families
 
@@ -88,7 +121,7 @@ that agent changes state (for the machine: until the next day).
 Below the notes the list says how the day went so far: "Today: 12 done · 1 failed · 3
 questions". The worker counts this from the status changes Orca reports while it runs, so a
 change it did not see (Orca closed, the plugin off) is not in it. The count starts over at
-midnight.
+midnight. Seven small bars show the last seven days, today last, failures in red.
 
 To notice updates the worker asks the installed agent programs for their version
 (`claude --version` and the like), at most every half hour and only while a Pod view is open,
@@ -132,6 +165,25 @@ therefore runs Orca's own command line for this one thing: `orca agent launch --
 with `--model` where there is one. It needs the `orca` command on the PATH; without it the fish
 says the bot could not be started.
 
+## Extras
+
+Four things the Pod can do need access it otherwise does without. Each is a setting, off
+until you switch it on. Orca has no optional access, so it asks you to approve all of it when
+you install or update the Pod; while a setting is off, the Pod makes none of the calls behind
+it. A test holds it to that.
+
+| Extra | Reads or changes | What you get |
+|---|---|---|
+| Token appetite | The list of your agent sessions on this computer: agent, workspace, times, message and token counts. Never a conversation | An orca grows round with the tokens its session used (its card says how many), the daily report adds the tokens of the sessions touched today, and a session that vanished in the middle of its work can be resumed from the cleaner fish's list |
+| Automations in the tank | Your automations: name and next run | The next five to run are small fish with a clock near the seabed; one that runs within a quarter of an hour comes up, and the cleaner fish's list says when each is due |
+| Read terminals | The newest 30 lines of an agent's terminal, at most one terminal every ten seconds and only while a Pod view is open | Thoughts that fit what the agent does ("Tests red, mood too"), and a note when a resting agent's program asks for an update. The worker turns the lines into one word (tests red, tests green, error, commit, install, build, search) and drops them; no text leaves the worker, and nothing is stored |
+| Weekly tidy-up | Creates one Orca automation, "Pod: weekly tidy-up" | Every Monday at nine the cleaner fish's agent reports which workspaces could go and how much disk space is left. It is told to remove nothing. Switching the setting off deletes the automation |
+
+The session history is asked for at most every five minutes, and only when a Pod view asks the
+cleaner fish. "Vanished in the middle of its work" means: the agent was working and its
+terminal is gone, and the history says the session is not running anywhere. Whether it crashed
+or you closed it yourself the Pod cannot tell.
+
 ## Subagents
 
 Orca tells a plugin little about subagents: only that a terminal still works although its
@@ -165,8 +217,12 @@ is doing and for how long.
 | `workspace:read` | List all workspaces and projects and hear workspaces open and close |
 | `workspace:write` | Only to focus the terminal of an orca you click; it opens, renames and runs nothing else |
 | `terminal:send` | Only when you click "Restart" on the cleaner fish: it types the program's quit command into that one terminal |
-| `agent:launch` | Only for that same click: it takes the session up again in a new terminal |
-| `storage:own` | Remember the status bar language, the cleaner fish's notes you waved away, the program version each session began under, and the day's count |
+| `agent:launch` | Only for that same click, and for "Resume" on a session that was cut short: it takes the session up again in a new terminal |
+| `history:read` | Only with the extra "Token appetite": the list of your agent sessions |
+| `automation:read` | Only with the extra "Automations in the tank": names and next runs |
+| `automation:write` | Only with the extra "Weekly tidy-up": creates its one automation and deletes it again |
+| `terminal:read` | Only with the extra "Read terminals": the newest lines of an agent's terminal |
+| `storage:own` | Remember the status bar language, the cleaner fish's notes you waved away, the program version each session began under, the last seven days' counts, the feats, and sessions that were cut short |
 | `settings:own` | Its own settings |
 | `notifications:show` | Only for the optional "Notify me" setting, which is off by default |
 

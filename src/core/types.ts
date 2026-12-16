@@ -61,4 +61,9 @@ export type Summary = {
 }
 
 /** What the worker hands to every open Pod view. */
-export type PodSnapshot = { agents: Agent[]; summary: Summary }
+export type PodSnapshot = {
+  agents: Agent[]
+  summary: Summary
+  /** The project each workspace belongs to, by workspace id, where Orca names one. */
+  projects?: Record<string, string>
+}

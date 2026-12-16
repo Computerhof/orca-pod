@@ -1,13 +1,15 @@
 import { assert, test } from 'orca/testing'
 import { MAX_SAYING, sayingFor, sayingsOf, timedOf, type Mood } from './sayings'
 import { daypartOf } from './daylight'
+import { LANGS } from '../i18n'
 
 const MOODS: Mood[] = [
-  'working', 'eager', 'asking', 'impatient', 'finished', 'dozing', 'failed', 'cheer', 'ouch', 'boat', 'seal', 'jelly', 'helping'
+  'working', 'eager', 'asking', 'impatient', 'finished', 'dozing', 'failed', 'cheer', 'ouch', 'boat', 'seal', 'jelly', 'turtle', 'helping',
+  'testsRed', 'testsGreen', 'erroring', 'committing', 'installing', 'building', 'searching'
 ]
 
-test('every mood has lines in both languages, short enough for a thought bubble', () => {
-  for (const lang of ['de', 'en'] as const) {
+test('every mood has lines in every language, short enough for a thought bubble', () => {
+  for (const lang of LANGS) {
     const sayings = sayingsOf(lang)
     assert.deepEqual(Object.keys(sayings).sort(), [...MOODS].sort())
     for (const mood of MOODS) {
@@ -35,7 +37,7 @@ test('a pick from 0 to 1 reaches every line and never falls outside', () => {
 })
 
 test('lines for the morning, the evening and the night join the mood they belong to', () => {
-  for (const lang of ['de', 'en'] as const) {
+  for (const lang of LANGS) {
     const sayings = sayingsOf(lang)
     const timed = timedOf(lang)
     for (const part of ['morning', 'evening', 'night'] as const) {

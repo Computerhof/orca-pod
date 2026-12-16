@@ -1,5 +1,5 @@
 import { assert, test } from 'orca/testing'
-import { daylight, daylightStep, hourOf, sunAt } from './daylight'
+import { daylight, daylightStep, hourOf, isWinter, occasionOf, sunAt } from './daylight'
 
 test('noon is bright, midnight dark, and the edges of the day are warm', () => {
   const noon = daylight(12)
@@ -57,4 +57,17 @@ test('days are long in summer and short in winter, the other way round down sout
   assert.equal(daylight(19, sunAt(december, 48)).dark, 1)
   assert.equal(daylight(19, sunAt(june, 48)).dark, 0)
   assert.equal(daylight(19, sunAt(december, 48)).body.moon, true)
+})
+
+test('winter and the marked days follow the calendar', () => {
+  assert.equal(isWinter(new Date(2026, 11, 16), 48), true)
+  assert.equal(isWinter(new Date(2026, 6, 16), 48), false)
+  assert.equal(isWinter(new Date(2026, 6, 16), -34), true)
+  assert.equal(isWinter(new Date(2026, 11, 16), -34), false)
+  assert.equal(occasionOf(new Date(2026, 11, 24, 12)), 'christmas')
+  assert.equal(occasionOf(new Date(2026, 11, 27, 12)), null)
+  assert.equal(occasionOf(new Date(2026, 11, 31, 12)), null)
+  assert.equal(occasionOf(new Date(2026, 11, 31, 22)), 'newYear')
+  assert.equal(occasionOf(new Date(2027, 0, 1, 1)), 'newYear')
+  assert.equal(occasionOf(new Date(2027, 0, 1, 9)), null)
 })

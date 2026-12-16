@@ -1,5 +1,16 @@
 import { assert, test } from 'orca/testing'
-import { agentKey, emptyPod, listAgents, reduce, snapshot, summarize } from './pod'
+import {
+  agentKey,
+  contentFor,
+  emptyPod,
+  listAgents,
+  only,
+  projectIn,
+  projectsOf,
+  reduce,
+  snapshot,
+  summarize
+} from './pod'
 import type { Agent } from './types'
 
 function agent(key: string, over: Partial<Agent> = {}): Agent {
@@ -111,4 +122,39 @@ test('the summary counts each orca once', () => {
     workspaces: 2
   })
   assert.equal(snapshot(pod).agents.length, 7)
+})
+
+test('a tab can show one project alone, counted anew', () => {
+  const agent = (key: string, workspaceId: string, state: 'working' | 'done') => ({
+    key,
+    workspaceId,
+    workspaceName: workspaceId,
+    title: key,
+    kind: 'claude',
+    state,
+    outcome: null,
+    stateStartedAt: 0,
+    sessionId: null
+  })
+  const state = { agents: { a: agent('a', 'w1', 'working'), b: agent('b', 'w2', 'working'), c: agent('c', 'w3', 'done') } }
+  const pod = snapshot(state, { w1: 'shop', w2: 'api', w3: 'shop' })
+  assert.deepEqual(projectsOf(pod), ['api', 'shop'])
+  const shop = only(pod, 'shop')
+  assert.deepEqual(shop.agents.map((each) => each.key), ['a', 'c'])
+  assert.equal(shop.summary.total, 2)
+  assert.equal(shop.summary.working, 1)
+  assert.equal(shop.summary.workspaces, 2)
+  // No project, or one nobody knows: the whole pod.
+  assert.equal(only(pod, null), pod)
+  assert.equal(only(pod, 'gone'), pod)
+})
+
+test('a .pod file names its project, and anything else means all of them', () => {
+  assert.equal(projectIn('{"project":"shop"}'), 'shop')
+  assert.equal(projectIn(contentFor('shop')), 'shop')
+  assert.equal(projectIn(contentFor(null)), null)
+  assert.equal(projectIn(''), null)
+  assert.equal(projectIn('{}'), null)
+  assert.equal(projectIn('not json'), null)
+  assert.equal(projectIn('{"project": 5}'), null)
 })

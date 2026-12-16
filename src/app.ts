@@ -3,12 +3,16 @@
 // and follows what the worker posts. A hidden view neither draws nor ticks.
 import { pending, type Finding } from './core/cleaner'
 import type { Day } from './core/day'
+import type { Feat } from './core/feats'
+import { contentFor, only, projectIn, projectsOf } from './core/pod'
 import type { PodSnapshot } from './core/types'
+import type { EditorDocumentApi } from 'orca/frame'
 import { vendorsOf } from './core/vendor'
 import { sayingsOf, timedOf } from './core/sayings'
-import { cardOf, cleanerCard, dayText, findingText, langOf, summaryParts, text, type Lang } from './i18n'
+import { cardOf, cleanerCard, dayText, findingText, tokensText, upcomingText, weekText, langOf, summaryParts, text, type Lang } from './i18n'
 import './protocol'
 import type { Motion } from './render/layout'
+import { sceneryOf } from './render/scene'
 import { Tank, type TankOptions } from './render/tank'
 import { currentScheme } from './render/theme'
 
@@ -38,7 +42,12 @@ const STYLE = `
     display: flex; flex-direction: column; gap: 6px; font-size: 12px; }
   .care[hidden] { display: none; }
   .care-row { display: flex; align-items: center; gap: 6px; }
+  .head select { margin-left: auto; max-width: 50%; font: inherit; font-size: 12px; color: inherit; background: var(--orca-background); border: 1px solid var(--orca-border); border-radius: 4px; }
   .care-row > span, .care-row > b { flex: 1; }
+  .week { display: flex; align-items: flex-end; gap: 3px; height: 30px; }
+  .week-day { display: flex; flex-direction: column; justify-content: flex-end; width: 10px; height: 100%; border-bottom: 1px solid var(--orca-border, currentColor); }
+  .week-good { background: var(--orca-muted-foreground); }
+  .week-bad { background: #e06c75; }
   .care button { font: inherit; color: inherit; background: transparent; cursor: pointer;
     border: 1px solid var(--orca-border); border-radius: 6px; padding: 2px 8px; }
   .care button:hover { background: var(--orca-border); }
@@ -83,13 +92,18 @@ async function readOptions(lang: Lang): Promise<TankOptions & { cleaner: boolean
     daylight: settings.daylight !== false,
     latitude: typeof settings.latitude === 'number' ? settings.latitude : 48,
     notes: { waiting: t.state.waiting, blocked: t.state.blocked, failure: t.state.failure, helper: t.state.helper },
+    scenery: sceneryOf(settings.scenery),
     sayings: sayingsOf(lang),
     timed: timedOf(lang),
     font: getComputedStyle(document.body).fontFamily || 'sans-serif'
   }
 }
 
-export async function startPod(root: HTMLElement): Promise<void> {
+export async function startPod(
+  root: HTMLElement,
+  /** In a tab: the `.pod` file, which says which project the tab shows. */
+  file?: EditorDocumentApi
+): Promise<void> {
   const style = document.createElement('style')
   style.textContent = STYLE
   document.head.append(style)
@@ -100,7 +114,10 @@ export async function startPod(root: HTMLElement): Promise<void> {
   const view = el('div', 'pod')
   const head = el('div', 'head')
   const workspaces = el('span', 'muted')
-  head.append(el('b', undefined, 'Pod'), workspaces)
+  const chooser = document.createElement('select')
+  chooser.hidden = true
+  chooser.setAttribute('aria-label', t.project.label)
+  head.append(el('b', undefined, 'Pod'), workspaces, chooser)
   const tankHost = el('div', 'tank')
   const empty = el('div', 'empty', t.empty)
   const line = el('div')
@@ -116,8 +133,57 @@ export async function startPod(root: HTMLElement): Promise<void> {
   tank.onOpen = (key) => {
     void orca.plugin.request('pod.focus', { key }).catch(() => undefined)
   }
-  tank.card = (agent) => cardOf(agent, Date.now(), lang)
+  /** With "Token appetite": tokens per agent key. */
+  let tokens: Record<string, number> = {}
+  let tokensToday = 0
+  let upcoming: { name: string; nextRunAt: number }[] = []
+  tank.card = (agent) => {
+    const eaten = tokens[agent.key]
+    return cardOf(agent, Date.now(), lang) + (eaten ? `\n${tokensText(eaten, lang)}` : '')
+  }
+  const glimpse = (key: string) =>
+    orca.plugin.request('pod.glimpse', { key }).then((answer) => answer.mood)
   let pod: PodSnapshot | null = null
+  /** The project this tab shows alone; null for every project (always so in the sidebar). */
+  let project: string | null = null
+  let fileVersion = 0
+  if (file) {
+    file.onDidChange((next) => {
+      fileVersion = next.version
+      const named = next.content.kind === 'text' ? projectIn(next.content.text) : null
+      if (named !== project) {
+        project = named
+        show()
+      }
+    })
+    chooser.addEventListener('change', () => {
+      project = chooser.value || null
+      show()
+      void file
+        .applyEdit({ baseVersion: fileVersion, content: { kind: 'text', text: contentFor(project) } })
+        // A read-only file: the choice holds for as long as the tab is open.
+        .catch(() => undefined)
+    })
+  }
+
+  /** The projects to choose from: only in a tab, and only when there is a choice. */
+  function choices(all: PodSnapshot): void {
+    const names = projectsOf(all)
+    chooser.hidden = !file || names.length < 2
+    const wanted = ['', ...names].join('\n')
+    if (chooser.dataset.names !== wanted) {
+      chooser.dataset.names = wanted
+      chooser.replaceChildren(
+        ...['', ...names].map((name) => {
+          const option = document.createElement('option')
+          option.value = name
+          option.textContent = name || t.project.all
+          return option
+        })
+      )
+    }
+    chooser.value = project && names.includes(project) ? project : ''
+  }
 
   // The cleaner fish: what it found, and what a person waved away.
   let done = new Set<string>()
@@ -126,6 +192,8 @@ export async function startPod(root: HTMLElement): Promise<void> {
   let findings: Finding[] = []
   let canTidy = false
   let today: Day | null = null
+  let week: Day[] = []
+  let feats: { feat: Feat; date: string }[] = []
   let asked = 0
   void orca.storage
     .get(DONE_KEY)
@@ -213,18 +281,69 @@ export async function startPod(root: HTMLElement): Promise<void> {
           })
         )
       }
+      const session = finding.session
       if (key) {
         row.append(button(t.cleaner.go, () => go(key)))
-      } else if (canTidy) {
+      } else if (finding.kind === 'interrupted' && session) {
+        row.append(
+          button(t.cleaner.resume, () => {
+            row.replaceChildren(el('span', 'muted', t.cleaner.resuming))
+            void orca.plugin
+              .request('pod.resume', { sessionId: session })
+              .catch(() => ({ started: false }))
+              .then(({ started }) => {
+                if (started) {
+                  wave(finding.id)
+                } else {
+                  row.replaceChildren(el('span', 'muted', t.cleaner.notResumed))
+                }
+              })
+          })
+        )
+      } else if (canTidy && finding.kind !== 'interrupted') {
         row.append(button(t.cleaner.tidy, () => tidy(finding, row)))
       }
       row.append(button(t.cleaner.done, () => wave(finding.id)))
       care.append(row)
     }
     // The day so far, below everything that wants attention.
-    const report = today ? dayText(today, lang) : null
+    const counted = today ? dayText(today, lang) : null
+    const report = [counted, tokensToday > 0 ? tokensText(tokensToday, lang) : null]
+      .filter((part): part is string => part !== null)
+      .join(' · ')
     if (report) {
       care.append(el('div', 'muted', report))
+    }
+    const next = upcomingText(upcoming, now, lang)
+    if (next) {
+      care.append(el('div', 'muted', next))
+    }
+    if (feats.length > 0) {
+      const row = el('div', 'muted', `${t.cleaner.feats}: `)
+      feats.forEach(({ feat }, index) => {
+        const name = el('span', undefined, t.feat[feat][0])
+        name.title = t.feat[feat][1]
+        row.append(index > 0 ? ' · ' : '', name)
+      })
+      care.append(row)
+    }
+    // The week as seven small bars, today last: how much ended each day, failures in red.
+    const most = Math.max(...week.map((day) => day.finished + day.failed), 0)
+    if (most > 0 && week.some((day, index) => index < week.length - 1 && day.finished + day.failed > 0)) {
+      const bars = el('div', 'week')
+      bars.setAttribute('role', 'img')
+      bars.setAttribute('aria-label', weekText(week, lang))
+      bars.title = weekText(week, lang)
+      for (const day of week) {
+        const bar = el('span', 'week-day')
+        const good = el('span', 'week-good')
+        const bad = el('span', 'week-bad')
+        good.style.height = `${Math.round((day.finished / most) * 28)}px`
+        bad.style.height = `${Math.round((day.failed / most) * 28)}px`
+        bar.append(bad, good)
+        bars.append(bar)
+      }
+      care.append(bars)
     }
   }
 
@@ -247,6 +366,16 @@ export async function startPod(root: HTMLElement): Promise<void> {
           found = answer.findings
           canTidy = answer.canTidy
           today = answer.today
+          week = answer.week
+          feats = answer.feats
+          tank.setShells(feats.length)
+          tokens = answer.tokens ?? {}
+          tokensToday = answer.tokensToday ?? 0
+          tank.setAppetite(tokens)
+          upcoming = answer.automations ?? []
+          const soon = Date.now() + 15 * 60_000
+          tank.setClockFish(upcoming.map((each) => each.nextRunAt <= soon))
+          tank.glimpse = answer.glimpse ? glimpse : null
           place()
         }
       })
@@ -279,11 +408,13 @@ export async function startPod(root: HTMLElement): Promise<void> {
     if (!pod) {
       return
     }
-    tank.setAgents(pod.agents, Date.now())
+    choices(pod)
+    const seen = only(pod, project)
+    tank.setAgents(seen.agents, Date.now())
     tend()
-    empty.hidden = pod.agents.length > 0
-    workspaces.textContent = pod.summary.workspaces > 0 ? t.workspaces(pod.summary.workspaces) : ''
-    const parts = summaryParts(pod.summary, lang)
+    empty.hidden = seen.agents.length > 0
+    workspaces.textContent = seen.summary.workspaces > 0 ? t.workspaces(seen.summary.workspaces) : ''
+    const parts = summaryParts(seen.summary, lang)
     line.replaceChildren()
     parts.forEach((part, index) => {
       if (index > 0) {
@@ -293,7 +424,7 @@ export async function startPod(root: HTMLElement): Promise<void> {
     })
     tank.describe(parts.map((part) => part.text).join(', '))
     legend.replaceChildren()
-    for (const vendor of vendorsOf(pod.agents.map((agent) => agent.kind))) {
+    for (const vendor of vendorsOf(seen.agents.map((agent) => agent.kind))) {
       const item = el('span')
       const dot = el('span', 'dot')
       dot.style.background = vendor.color

@@ -99,6 +99,39 @@ export function summarize(pod: PodState): Summary {
   return summary
 }
 
-export function snapshot(pod: PodState): PodSnapshot {
-  return { agents: listAgents(pod), summary: summarize(pod) }
+export function snapshot(pod: PodState, projects?: Record<string, string>): PodSnapshot {
+  return { agents: listAgents(pod), summary: summarize(pod), ...(projects ? { projects } : {}) }
+}
+
+/** The projects a pod's workspaces belong to, in alphabetical order. */
+export function projectsOf(pod: PodSnapshot): string[] {
+  return [...new Set(Object.values(pod.projects ?? {}))].sort((a, b) => a.localeCompare(b))
+}
+
+/** The pod with only one project's agents, counted anew. A project nobody knows (any more)
+ *  leaves the pod as it is: an empty tank would look like a fault. */
+export function only(pod: PodSnapshot, project: string | null): PodSnapshot {
+  const projects = pod.projects ?? {}
+  if (!project || !Object.values(projects).includes(project)) {
+    return pod
+  }
+  const agents = pod.agents.filter(
+    (agent) => agent.workspaceId !== null && projects[agent.workspaceId] === project
+  )
+  const state: PodState = { agents: Object.fromEntries(agents.map((agent) => [agent.key, agent])) }
+  return { agents, summary: summarize(state), projects }
+}
+
+/** What a `.pod` file says: which project its tab shows. Anything else means every project. */
+export function projectIn(content: string): string | null {
+  try {
+    const project = (JSON.parse(content) as { project?: unknown } | null)?.project
+    return typeof project === 'string' && project.trim() ? project.trim() : null
+  } catch {
+    return null
+  }
+}
+
+export function contentFor(project: string | null): string {
+  return `${JSON.stringify(project ? { project } : {}, null, 2)}\n`
 }
